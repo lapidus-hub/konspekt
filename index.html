@@ -146,7 +146,8 @@ details.more .in{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax
  <h3>Настройки</h3>
  <p class="note">Вставьте ключ любого ИИ-сервиса — приложение само поймёт, чей он, и подберёт работающую модель. Можно добавить несколько ключей: если один упёрся в лимит, берётся следующий. Ключи хранятся только в этом браузере и отправляются только своему сервису.</p>
  <div id="conns"></div>
- <div class="row"><button type="button" id="addConn">Добавить ключ</button></div>
+ <div class="row"><button type="button" id="addConn">Добавить ключ</button><button type="button" id="findLocal">Найти локальные модели</button></div>
+ <p class="note" id="localMsg" role="status" style="white-space:pre-line"></p>
  <label>Язык речи<select id="sLang"><option value="ru-RU">Русский</option><option value="uk-UA">Українська</option><option value="be-BY">Беларуская</option><option value="en-US">English</option><option value="de-DE">Deutsch</option></select></label>
  <label>Обновлять конспект каждые N слов<input id="sEvery" type="number" min="40" max="600" step="10"></label>
  <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input id="sWake" type="checkbox" style="width:auto"> Не гасить экран во время записи</label>
@@ -211,7 +212,7 @@ function score(s){const l=s.toLowerCase();let v=10;for(const [re,p] of PREF)if(r
  if(/gemini/.test(l))v+=ver(l.replace(/^.*gemini-/,''))*2;
  if(/preview|exp|beta/.test(l))v-=4;if(/latest/.test(l))v-=1;if(/\b(r1|reason|think|qwq|o1|o3|o4)\b|thinking/.test(l))v-=12;if(/[^\d](1|1\.5|2|3|4|7|8)b\b|nano|tiny|mini-?instruct/.test(l))v-=8;if(/instruct|chat|-it\b/.test(l))v+=1;
  return v}
-function rankChat(c){let ids=(c.models||[]).filter(s=>!BAD.test(s));if(c.freeOnly&&c.free?.length)ids=ids.filter(s=>c.free.includes(s));
+function rankChat(c){let ids=(c.models||[]).filter(s=>isLocal(c.base)||!BAD.test(s));if(!ids.length)ids=[...(c.models||[])];if(c.freeOnly&&c.free?.length)ids=ids.filter(s=>c.free.includes(s));
  return ids.sort((a,b)=>score(b)-score(a))}
 /* для аудио: модели распознавания речи (whisper и т. п.) или чат-модели, понимающие звук */
 const STT=/whisper|transcribe|stt|scribe/i;
@@ -271,14 +272,19 @@ const usable=c=>c.model&&c.base&&(c.key||isLocal(c.base));
 const audioOk=c=>c.amodel&&c.base&&(c.key||isLocal(c.base));
 const nameOf=c=>c.label||hostName(c.base);
 const errKind=e=>e.kind||'';
+/* сообщение сервиса об ошибке + понятная причина и что делать */
+function srvMsg(body){try{const j=JSON.parse(body);const e=Array.isArray(j)?j[0]?.error:j.error;let m=typeof e==='string'?e:e?.message||j.detail||j.message||'';const raw=e?.metadata?.raw;if(raw)m+=' ('+str(raw).slice(0,200)+')';return str(m)||body}catch{return body}}
 function httpErr(c,model,status,body){
- const t=body.toLowerCase();let kind='other',msg;
- if(status===401||status===403||/api key not valid|invalid api key|invalid_api_key|incorrect api key|unauthorized|authentication/.test(t)){kind='key';msg='ключ не подошёл'}
- else if(status===402||/insufficient|credits|payment|billing|quota exceeded for this model/.test(t)){kind='pay';msg='для этой модели нужны деньги на счёте'}
- else if(status===404||/not found|does not exist|no endpoints|unknown model|invalid model|model_not_found|not supported/.test(t)){kind='model';msg=`модель «${model}» недоступна`}
- else if(status===429){kind='limit';msg='лимит запросов исчерпан, попробую позже'}
+ const sm=srvMsg(body).replace(/\s+/g,' ').trim().slice(0,260),t=(sm+' '+body).toLowerCase();let kind='other',msg;
+ if(/data policy|privacy|publication|training/.test(t)){kind='policy';msg='бесплатные модели выключены в настройках приватности аккаунта. Откройте openrouter.ai/settings/privacy и разрешите бесплатные модели (пункты про free endpoints / model training), затем нажмите «Подобрать заново»'}
+ else if(/location|region|country|territor|unsupported_country|not available in your/.test(t)){kind='region';msg='сервис не работает в вашей стране. Нужен VPN на устройстве или локальная модель (кнопка «Найти локальные модели»)'}
+ else if(status===401||/api key not valid|invalid api key|invalid_api_key|incorrect api key|unauthorized|authentication|api_key_invalid/.test(t)){kind='key';msg='ключ не подошёл — проверьте, что он скопирован целиком и не отозван'}
+ else if(status===402||/insufficient|credits|payment|billing|balance|purchase/.test(t)){kind='pay';msg=`модель «${model}» платная, а на счёте нет денег`}
+ else if(status===429||/rate limit|quota|too many|per-day|resource_exhausted/.test(t)){kind='limit';msg='лимит запросов исчерпан (у бесплатных моделей бывает дневной лимит) — подождите или добавьте другой ключ'}
+ else if(status===404||/not found|does not exist|no endpoints|unknown model|invalid model|model_not_found|not supported|function not found/.test(t)){kind='model';msg=`модель «${model}» недоступна для этого ключа`}
+ else if(status===403){kind='key';msg='доступ запрещён — ключ без нужных прав, или (для локального сервера) он не разрешает запросы с этого сайта'}
  else msg='ошибка '+status;
- const e=new Error(`${nameOf(c)}: ${msg}${kind==='other'?' — '+body.slice(0,160):''}`);e.kind=kind;return e}
+ const e=new Error(`${nameOf(c)}: ${msg}${sm?'. Ответ сервиса: '+sm:''}`);e.kind=kind;return e}
 async function callOne(c,model,messages,maxTokens,signal,allowEmpty){
  let r;
  try{r=await fetch(c.base.replace(/\/$/,'')+'/chat/completions',{method:'POST',signal,headers:{'Content-Type':'application/json',...(c.key?{Authorization:'Bearer '+c.key}:{})},body:JSON.stringify({model,messages,temperature:.2,max_tokens:maxTokens})})}
@@ -315,9 +321,11 @@ async function pickModel(c,say=()=>{}){
  const tried=new Set(),errs=[];let ok='';
  const tryList=async list=>{for(const m of list.slice(0,8)){if(tried.has(m))continue;tried.add(m);say('Проверяю модель '+m+'…');
   try{await callOne(c,m,[{role:'user',content:'Ответь одним словом: работает'}],1024,undefined,true);return m}
-  catch(e){errs.push(e);if(errKind(e)==='key')throw e;if(errKind(e)==='pay'&&c.free?.length&&!c.freeOnly){c.freeOnly=true;return tryList(rankChat(c))}}}return ''};
+  catch(e){errs.push(e);if(['key','region','policy'].includes(errKind(e)))throw e;if(errKind(e)==='pay'&&c.free?.length&&!c.freeOnly){c.freeOnly=true;return tryList(rankChat(c))}}}return ''};
  ok=await tryList(rankChat(c));
- if(!ok){const e=errs.at(-1);throw new Error(e?'ни одна из подходящих моделей не ответила. Последняя ошибка: '+e.message:'в списке нет подходящих моделей для текста')}
+ if(!ok){if(!errs.length)throw new Error('в списке нет подходящих моделей для текста');
+  const cnt=k=>errs.filter(e=>errKind(e)===k).length,pol=errs.find(e=>errKind(e)==='policy');
+  throw new Error(`проверено моделей: ${errs.length} (платных без денег на счёте: ${cnt('pay')}, недоступных: ${cnt('model')}, упёрлись в лимит: ${cnt('limit')}). Последняя ошибка — ${errs.at(-1).message}`)}
  c.model=ok;c.amodel=rankAudio(c)[0]||'';
  return ok}
 
@@ -634,8 +642,26 @@ $('#conns').addEventListener('change',e=>{const f=e.target.dataset.f,el=e.target
 $('#conns').addEventListener('paste',e=>{if(e.target.dataset.f==='key')setTimeout(()=>e.target.blur(),0)});
 document.addEventListener('click',e=>{if(!e.target.closest('.mp'))document.querySelectorAll('.mpp').forEach(x=>x.remove())});
 $('#addConn').onclick=()=>{readDraft();draft.push({label:'',key:'',model:'',amodel:'',base:''});renderConns();document.querySelector(`.conn[data-i="${draft.length-1}"] [data-f=key]`)?.focus()};
-$('#bSet').onclick=()=>{draft=structuredClone(set.conns).map(c=>({label:c.label||'',key:c.key||'',model:c.model||'',amodel:c.amodel||'',base:c.base||'',manualBase:!!c.manualBase||(c.preset==='custom'&&!!c.base),_msg:''}));if(!draft.length)$('#addConn').onclick();else renderConns();$('#sLang').value=set.lang;$('#sEvery').value=set.every;$('#sWake').checked=set.wake;$('#dSet').showModal()};
+$('#bSet').onclick=()=>{$('#localMsg').textContent='';draft=structuredClone(set.conns).map(c=>({label:c.label||'',key:c.key||'',model:c.model||'',amodel:c.amodel||'',base:c.base||'',manualBase:!!c.manualBase||(c.preset==='custom'&&!!c.base),_msg:''}));if(!draft.length)$('#addConn').onclick();else renderConns();$('#sLang').value=set.lang;$('#sEvery').value=set.every;$('#sWake').checked=set.wake;$('#dSet').showModal()};
 $('#cancelSet').onclick=()=>$('#dSet').close();
+/* локальные модели: программы на этом компьютере с OpenAI-совместимым API */
+const LOCALS=[[8080,'PolyStrata / llama.cpp'],[11434,'Ollama'],[1234,'LM Studio'],[1337,'Jan'],[5001,'KoboldCpp'],[8000,'vLLM'],[4891,'GPT4All'],[5000,'text-generation-webui']];
+const corsHelp=o=>({'PolyStrata / llama.cpp':`PolyStrata: в файле strata-<модель>.json добавьте строку "cors_origins": ["${o}"] и перезапустите модель. llama.cpp (llama-server) разрешает такие запросы сам.`,'Ollama':`Ollama: задайте переменную окружения OLLAMA_ORIGINS=${o} (в Windows — «Изменение переменных среды», затем перезапустите Ollama).`,'LM Studio':'LM Studio: вкладка Developer → Server Settings → включите Enable CORS.','Jan':'Jan: Settings → Local API Server → включите CORS.','KoboldCpp':'KoboldCpp: обычно разрешает сам; обновите программу.','vLLM':`vLLM: запустите с параметром --allowed-origins '["${o}"]'.`,'GPT4All':'GPT4All: включите Enable Local API Server в настройках.','text-generation-webui':'text-generation-webui: запустите с параметрами --api --listen.'});
+$('#findLocal').onclick=async()=>{readDraft();const msg=$('#localMsg'),b=$('#findLocal');b.disabled=true;msg.textContent='Ищу программы с моделями на этом компьютере… Если браузер спросит про доступ к устройствам в сети — разрешите.';
+ const res=await Promise.all(LOCALS.map(async([port,name])=>{const base=`http://127.0.0.1:${port}/v1`;
+  try{const r=await fetch(base+'/models',{signal:AbortSignal.timeout(4000)});if(r.ok||r.status===401)return{port,name,base,st:r.ok?'ok':'key'}}catch{}
+  try{await fetch(base+'/models',{mode:'no-cors',signal:AbortSignal.timeout(3000)});return{port,name,base,st:'cors'}}catch{}
+  return null}));
+ const found=res.filter(Boolean),o=location.origin;b.disabled=false;
+ if(!found.length){msg.textContent='Локальных моделей не найдено. Запустите программу с моделью (PolyStrata, Ollama, LM Studio, Jan…) и включите в ней сервер API, затем нажмите кнопку снова. Если программа на другом порту — нажмите «Добавить ключ», ключ оставьте пустым, а в «Дополнительно» впишите адрес, например http://127.0.0.1:8080/v1.';return}
+ const lines=[];
+ for(const f of found){
+  if(f.st==='cors'){lines.push(`Порт ${f.port} (${f.name}): программа работает, но не пускает запросы с этого сайта. ${corsHelp(o)[f.name]}`);continue}
+  let i=draft.findIndex(c=>c.base===f.base);
+  if(i<0){draft.push({label:f.name.split(' /')[0]+' (на компьютере)',key:'',model:'',amodel:'',base:f.base,manualBase:true});i=draft.length-1}
+  lines.push(f.st==='key'?`Порт ${f.port} (${f.name}): найден, но требует ключ — впишите его в «Ключ ${i+1}».`:`Порт ${f.port} (${f.name}): найден, подключаю — «Ключ ${i+1}».`)}
+ renderConns();msg.textContent=lines.join('\n')+'\nЛокальные модели работают только на том компьютере, где запущены.';
+ draft.forEach((c,i)=>{if(isLocal(c.base)&&!c.model&&found.some(f=>f.base===c.base&&f.st==='ok'))autoPick(i)})};
 $('#saveSet').onclick=e=>{readDraft();if(document.querySelector('.conn [data-f2=msg]')&&draft.some(c=>/^(Проверяю|Загружаю)/.test(c._msg||''))){e.preventDefault();return toast('Подождите, ещё идёт подбор модели')}
  set.conns=draft.filter(c=>c.key||isLocal(c.base)).map(c=>({...c}));set.lang=$('#sLang').value;set.every=Math.max(40,+$('#sEvery').value||120);set.wake=$('#sWake').checked;saveSet();renderAll();
  const miss=set.conns.filter(c=>!c.model).length;toast(miss?'Сохранено. Для части ключей модель не подобрана — откройте настройки и посмотрите сообщение под ключом':'Настройки сохранены');
