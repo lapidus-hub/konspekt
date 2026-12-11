@@ -144,7 +144,7 @@ details.more .in{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax
 
 <dialog id="dSet"><form class="dlg" method="dialog" id="fSet">
  <h3>Настройки</h3>
- <p class="note">Вставьте ключ — сервис определится сам, а модель подберётся автоматически. Ключи пробуются по порядку: если один упёрся в лимит, берётся следующий. Ключи хранятся только в этом браузере.</p>
+ <p class="note">Вставьте ключ любого ИИ-сервиса — приложение само поймёт, чей он, и подберёт работающую модель. Можно добавить несколько ключей: если один упёрся в лимит, берётся следующий. Ключи хранятся только в этом браузере и отправляются только своему сервису.</p>
  <div id="conns"></div>
  <div class="row"><button type="button" id="addConn">Добавить ключ</button></div>
  <label>Язык речи<select id="sLang"><option value="ru-RU">Русский</option><option value="uk-UA">Українська</option><option value="be-BY">Беларуская</option><option value="en-US">English</option><option value="de-DE">Deutsch</option></select></label>
@@ -175,7 +175,7 @@ const isLocal=b=>/localhost|127\.0\.0\.1/.test(b||'');
 
 /* ---------- хранилище (IndexedDB, запасной вариант localStorage) ---------- */
 let idb=null;
-const openDb=()=>new Promise(res=>{try{const r=indexedDB.open('konspekt',1);r.onupgradeneeded=()=>r.result.createObjectStore('notes',{keyPath:'id'});r.onsuccess=()=>{idb=r.result;res()};r.onerror=()=>res()}catch{res()}});
+const openDb=()=>new Promise(res=>{setTimeout(res,4000);try{const r=indexedDB.open('konspekt',1);r.onupgradeneeded=()=>r.result.createObjectStore('notes',{keyPath:'id'});r.onsuccess=()=>{idb=r.result;res()};r.onerror=()=>res()}catch{res()}});
 const tx=(mode,fn)=>new Promise((res,rej)=>{const t=idb.transaction('notes',mode);const q=fn(t.objectStore('notes'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)});
 const store={
  all:async()=>idb?await tx('readonly',s=>s.getAll()):JSON.parse(localStorage.getItem('k_notes')||'[]'),
@@ -183,30 +183,46 @@ const store={
  del:async id=>{if(idb)return tx('readwrite',s=>s.delete(id));localStorage.setItem('k_notes',JSON.stringify((await store.all()).filter(x=>x.id!==id)))}
 };
 
-/* ---------- провайдеры и подбор модели ---------- */
-const PRESETS={
- google:{name:'Google Gemini',base:'https://generativelanguage.googleapis.com/v1beta/openai',audio:true},
- openrouter:{name:'OpenRouter',base:'https://openrouter.ai/api/v1',audio:true},
- nvidia:{name:'NVIDIA NIM',base:'https://integrate.api.nvidia.com/v1',audio:false},
- custom:{name:'Другой (OpenAI-совместимый)',base:'http://localhost:11434/v1',audio:true}
-};
-const detect=k=>/^sk-or-/.test(k)?'openrouter':/^nvapi-/.test(k)?'nvidia':/^AIza/.test(k)?'google':null;
+/* ---------- подключения: один ключ, сервис и модель определяются сами ---------- */
+/* известные OpenAI-совместимые адреса; по префиксу ключа выбирается нужный, неизвестный ключ пробуется по очереди */
+const ENDPOINTS=[
+ {re:/^sk-ant-/,name:'Anthropic',base:''},
+ {re:/^sk-or-/,name:'OpenRouter',base:'https://openrouter.ai/api/v1'},
+ {re:/^nvapi-/,name:'NVIDIA',base:'https://integrate.api.nvidia.com/v1'},
+ {re:/^AIza/,name:'Google Gemini',base:'https://generativelanguage.googleapis.com/v1beta/openai'},
+ {re:/^gsk_/,name:'Groq',base:'https://api.groq.com/openai/v1'},
+ {re:/^xai-/,name:'xAI',base:'https://api.x.ai/v1'},
+ {re:/^csk-/,name:'Cerebras',base:'https://api.cerebras.ai/v1'},
+ {re:/^pplx-/,name:'Perplexity',base:'https://api.perplexity.ai'},
+ {re:/^hf_/,name:'Hugging Face',base:'https://router.huggingface.co/v1'},
+ {re:/^fw_/,name:'Fireworks',base:'https://api.fireworks.ai/inference/v1'},
+ {re:/^tgp_/,name:'Together',base:'https://api.together.xyz/v1'},
+ {re:/^sk-/,name:'OpenAI',base:'https://api.openai.com/v1'},
+ {re:/^sk-/,name:'DeepSeek',base:'https://api.deepseek.com/v1'},
+ {re:/^[A-Za-z0-9]{32}$/,name:'Mistral',base:'https://api.mistral.ai/v1'},
+ {re:/^[a-f0-9]{64}$/,name:'Together',base:'https://api.together.xyz/v1'},
+];
+const cleanKey=k=>str(k).trim().replace(/^Bearer\s+/i,'').replace(/\s+/g,'');
+const hostName=b=>{const e=ENDPOINTS.find(x=>x.base===b);if(e)return e.name;try{return new URL(b).hostname.replace(/^(api|www)\./,'')}catch{return b}};
 const ver=s=>{const m=s.match(/(\d+(?:\.\d+)?)/);return m?parseFloat(m[1]):0};
-const NV_PREF=['meta/llama-3.3-70b-instruct','meta/llama-4-maverick','meta/llama-4-scout','qwen/qwen3','qwen/qwen2.5-72b-instruct','deepseek-ai/deepseek-v3','mistralai/mistral-large','mistralai/mistral-medium','nvidia/llama-3.3-nemotron-super','nvidia/llama-3.1-nemotron-70b-instruct','google/gemma-3-27b-it','meta/llama-3.1-70b-instruct','mistralai/mixtral-8x22b-instruct'];
-const BAD=/embed|rerank|guard|safety|reward|retriev|parse|ocr|vision|vila|clip|cosmos|asr|tts|whisper|riva|fuyu|kosmos|paligemma|deplot|neva|grounding|starcoder|codegemma|codellama|coder|image|imagen|veo|video|moderation|aqa|learnlm|robot|computer-use|live|-base$|bge|e5-|nemoretriever|detector|segment|translate|calibration/i;
-function rank(prov,ids,audio,audioIds){
- let list=(audio&&audioIds&&audioIds.length?audioIds:ids).filter(s=>!BAD.test(s));
- let score=()=>0;
- const gem=s=>ver(s.replace(/^.*gemini-/,''))*10+(/flash/.test(s)?5:0)-(/lite/.test(s)?2:0)+(/pro/.test(s)?1:0)-(/preview|exp/.test(s)?4:0)-(/latest/.test(s)?1:0)-(/thinking|audio|tts/.test(s)?6:0);
- if(prov==='google'){list=list.filter(s=>/gemini/.test(s));score=gem}
- else if(prov==='openrouter'){score=s=>(/^google\/gemini/.test(s)?60+gem(s):/^deepseek\/deepseek-chat/.test(s)?40:/^openai\/gpt-[\d.o]+-mini/.test(s)?35:/^meta-llama\/llama-3\.3-70b/.test(s)?30:0)-(/:free$/.test(s)?3:0);
-  if(audio&&!(audioIds&&audioIds.length))list=list.filter(s=>/^google\/gemini/.test(s))}
- else if(prov==='nvidia'){score=s=>{const i=NV_PREF.findIndex(p=>s.startsWith(p));return i>=0?100-i:(/instruct|chat|-it$/.test(s)?1:-5)-(/r1|reason|think/.test(s)?3:0)}}
- return list.sort((a,b)=>score(b)-score(a))}
+const BAD=/embed|rerank|guard|safety|reward|retriev|parse|ocr|vision|vila|clip|cosmos|asr|tts|whisper|transcri|audio|speech|native|riva|fuyu|kosmos|paligemma|deplot|neva|grounding|starcoder|codegemma|codellama|coder|codestral|image|imagen|dall|veo|video|sora|moderation|aqa|learnlm|robot|computer-use|live|realtime|search|-base$|bge|e5-|nemoretriever|detector|segment|translate|calibration|babbage|davinci|instruct-0|gpt-3\.5|deep-research/i;
+const PREF=[[/gemini-[\d.]+-flash(?!-lite)/,100],[/gpt-(4\.1|5)-mini|gpt-4o-mini/,92],[/deepseek-(chat|v3)/,88],[/llama-3\.3-70b/,84],[/llama-4-maverick/,82],[/qwen3-(235b|next|32b)|qwen2\.5-72b/,80],[/grok-[34]/,78],[/mistral-(large|medium)/,76],[/gemini-[\d.]+-flash-lite/,74],[/llama-4-scout/,72],[/nemotron-super|nemotron-70b/,70],[/gemini-[\d.]+-pro/,68],[/mistral-small|gemma-3-27b|kimi|glm-4/,64],[/gpt-(4\.1|4o|5)(?!-mini|-nano)/,60],[/llama-3\.1-70b|mixtral-8x22b/,55],[/sonar/,50]];
+function score(s){const l=s.toLowerCase();let v=10;for(const [re,p] of PREF)if(re.test(l)){v=p;break}
+ if(/gemini/.test(l))v+=ver(l.replace(/^.*gemini-/,''))*2;
+ if(/preview|exp|beta/.test(l))v-=4;if(/latest/.test(l))v-=1;if(/\b(r1|reason|think|qwq|o1|o3|o4)\b|thinking/.test(l))v-=12;if(/[^\d](1|1\.5|2|3|4|7|8)b\b|nano|tiny|mini-?instruct/.test(l))v-=8;if(/instruct|chat|-it\b/.test(l))v+=1;
+ return v}
+function rankChat(c){let ids=(c.models||[]).filter(s=>!BAD.test(s));if(c.freeOnly&&c.free?.length)ids=ids.filter(s=>c.free.includes(s));
+ return ids.sort((a,b)=>score(b)-score(a))}
+/* для аудио: модели распознавания речи (whisper и т. п.) или чат-модели, понимающие звук */
+const STT=/whisper|transcribe|stt|scribe/i;
+function rankAudio(c){const ids=c.models||[];
+ const a=ids.filter(s=>STT.test(s)&&!/tts|translate/i.test(s)).sort((x,y)=>(/turbo|mini/.test(y)?1:0)-(/turbo|mini/.test(x)?1:0));
+ const b=(c.audioIds||ids.filter(s=>/gemini-[\d.]+-flash|voxtral|gpt-4o(-mini)?-audio|gpt-audio/i.test(s)&&!/tts|image|live|native/i.test(s))).filter(s=>!c.freeOnly||!c.free?.length||c.free.includes(s)).sort((x,y)=>score(y)-score(x));
+ return [...b,...a]}
 
 const defSet={conns:[],lang:'ru-RU',every:120,wake:true};
 let set;try{set={...defSet,...JSON.parse(localStorage.getItem('k_set')||'{}')}}catch{set={...defSet}}
-const saveSet=()=>{try{localStorage.setItem('k_set',JSON.stringify(set))}catch{}};
+const saveSet=()=>{try{localStorage.setItem('k_set',JSON.stringify({...set,conns:set.conns.map(({models,audioIds,free,_msg,_healed,preset,...c})=>c)}))}catch{}};
 
 /* ---------- запись ---------- */
 const MODES={
@@ -252,27 +268,82 @@ const status=t=>$('#status').textContent=t;
 
 /* ---------- ИИ ---------- */
 const usable=c=>c.model&&c.base&&(c.key||isLocal(c.base));
-const audioOk=c=>c.amodel&&c.base&&(c.key||isLocal(c.base))&&PRESETS[c.preset]?.audio;
-const nameOf=c=>c.label||PRESETS[c.preset]?.name||c.model;
+const audioOk=c=>c.amodel&&c.base&&(c.key||isLocal(c.base));
+const nameOf=c=>c.label||hostName(c.base);
+const errKind=e=>e.kind||'';
+function httpErr(c,model,status,body){
+ const t=body.toLowerCase();let kind='other',msg;
+ if(status===401||status===403||/api key not valid|invalid api key|invalid_api_key|incorrect api key|unauthorized|authentication/.test(t)){kind='key';msg='ключ не подошёл'}
+ else if(status===402||/insufficient|credits|payment|billing|quota exceeded for this model/.test(t)){kind='pay';msg='для этой модели нужны деньги на счёте'}
+ else if(status===404||/not found|does not exist|no endpoints|unknown model|invalid model|model_not_found|not supported/.test(t)){kind='model';msg=`модель «${model}» недоступна`}
+ else if(status===429){kind='limit';msg='лимит запросов исчерпан, попробую позже'}
+ else msg='ошибка '+status;
+ const e=new Error(`${nameOf(c)}: ${msg}${kind==='other'?' — '+body.slice(0,160):''}`);e.kind=kind;return e}
 async function callOne(c,model,messages,maxTokens,signal,allowEmpty){
  let r;
- try{r=await fetch(c.base.replace(/\/$/,'')+'/chat/completions',{method:'POST',signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+c.key},body:JSON.stringify({model,messages,temperature:.2,max_tokens:maxTokens})})}
- catch(e){if(e.name==='AbortError')throw e;throw new Error(`${nameOf(c)}: нет ответа (нет сети или сервис не принимает запросы из браузера)`)}
- if(!r.ok){const t=(await r.text()).slice(0,200);throw new Error(r.status===404?`${nameOf(c)}: модель «${model}» не найдена — нажмите «Подобрать автоматически» в настройках`:r.status===401||r.status===403?`${nameOf(c)}: ключ не подошёл (${r.status})`:r.status===429?`${nameOf(c)}: лимит запросов исчерпан`:r.status===402?`${nameOf(c)}: на счёте нет средств`:`${nameOf(c)}: ошибка ${r.status} ${t}`)}
- const j=await r.json();let txt=j.choices?.[0]?.message?.content;
+ try{r=await fetch(c.base.replace(/\/$/,'')+'/chat/completions',{method:'POST',signal,headers:{'Content-Type':'application/json',...(c.key?{Authorization:'Bearer '+c.key}:{})},body:JSON.stringify({model,messages,temperature:.2,max_tokens:maxTokens})})}
+ catch(e){if(e.name==='AbortError')throw e;const x=new Error(`${nameOf(c)}: нет ответа — нет интернета, или сервис отклонил запрос (так бывает при неверном ключе или модели)`);x.kind='net';throw x}
+ if(!r.ok)throw httpErr(c,model,r.status,await r.text());
+ const j=await r.json();if(j.error)throw httpErr(c,model,+j.error.code||500,JSON.stringify(j.error));
+ const ch=j.choices?.[0];let txt=ch?.message?.content;
  if(Array.isArray(txt))txt=txt.map(p=>p.text||'').join('');
- txt=str(txt).replace(/<think>[\s\S]*?<\/think>/g,'').trim();
- if(!txt&&!allowEmpty)throw new Error(`${nameOf(c)}: пустой ответ`);
+ txt=str(txt).replace(/<think>[\s\S]*?(<\/think>|$)/g,'').trim();
+ if(!txt&&!allowEmpty){const e=new Error(ch?.finish_reason==='length'?`${nameOf(c)}: модель «${model}» потратила все токены на размышления`:`${nameOf(c)}: пустой ответ от «${model}»`);e.kind='empty';throw e}
  return txt}
+
+/* ---------- автоподбор: адрес по ключу, список моделей, проверка кандидатов ---------- */
+async function getModels(base,key){
+ let r;try{r=await fetch(base.replace(/\/$/,'')+'/models',{headers:key?{Authorization:'Bearer '+key}:{}})}catch{const e=new Error('нет ответа');e.kind='net';throw e}
+ if(!r.ok){const e=new Error(r.status===401||r.status===403?'ключ не подошёл':r.status===400?'ключ не подошёл (400)':'ошибка '+r.status);e.kind=r.status<=403&&r.status>=400?'key':'other';throw e}
+ const j=await r.json();const data=Array.isArray(j.data)?j.data:Array.isArray(j.models)?j.models:Array.isArray(j)?j:[];
+ if(!data.length)throw new Error('сервис не вернул список моделей');
+ return data}
+function applyModels(c,data){
+ c.models=[...new Set(data.map(m=>str(m.id||m.name).replace(/^models\//,'')).filter(Boolean))].sort();
+ const au=data.filter(m=>(m.architecture?.input_modalities||[]).includes('audio')).map(m=>str(m.id));c.audioIds=au.length?au:null;
+ const fr=data.filter(m=>m.pricing&&+m.pricing.prompt===0&&+m.pricing.completion===0).map(m=>str(m.id));c.free=fr.length?fr:null}
+async function findBase(c,say){
+ if(c.base&&(c.manualBase||isLocal(c.base))){say('Загружаю список моделей…');applyModels(c,await getModels(c.base,c.key));return}
+ const cands=ENDPOINTS.filter(e=>e.re.test(c.key));
+ if(cands[0]&&!cands[0].base)throw new Error('ключи Claude (Anthropic) не работают из браузера напрямую. Используйте Claude через ключ OpenRouter');
+ if(!cands.length)throw new Error('не удалось узнать сервис по ключу. Откройте «Дополнительно» и впишите адрес API сервиса (он есть в его документации, обычно оканчивается на /v1)');
+ let last;for(const e of cands){say(`Проверяю ключ в ${e.name}…`);
+  try{applyModels(c,await getModels(e.base,c.key));c.base=e.base;return}catch(err){last=err}}
+ throw new Error(cands.length===1?`${cands[0].name}: ${last.message}`:'ключ не подошёл ни к одному известному сервису. Если сервис другой — впишите его адрес API в «Дополнительно»')}
+async function pickModel(c,say=()=>{}){
+ await findBase(c,say);
+ const tried=new Set(),errs=[];let ok='';
+ const tryList=async list=>{for(const m of list.slice(0,8)){if(tried.has(m))continue;tried.add(m);say('Проверяю модель '+m+'…');
+  try{await callOne(c,m,[{role:'user',content:'Ответь одним словом: работает'}],1024,undefined,true);return m}
+  catch(e){errs.push(e);if(errKind(e)==='key')throw e;if(errKind(e)==='pay'&&c.free?.length&&!c.freeOnly){c.freeOnly=true;return tryList(rankChat(c))}}}return ''};
+ ok=await tryList(rankChat(c));
+ if(!ok){const e=errs.at(-1);throw new Error(e?'ни одна из подходящих моделей не ответила. Последняя ошибка: '+e.message:'в списке нет подходящих моделей для текста')}
+ c.model=ok;c.amodel=rankAudio(c)[0]||'';
+ return ok}
+
 async function llm(messages,maxTokens){
  const conns=set.conns.filter(usable);
- if(!conns.length)throw new Error('Нет подключения к ИИ — добавьте ключ в настройках');
- let last;for(const c of conns){try{return await callOne(c,c.model,messages,maxTokens)}catch(e){last=e}}throw last}
-async function llmAudio(b64,prompt,signal){
+ if(!conns.length)throw new Error('Нет подключения к ИИ — вставьте ключ в настройках');
+ let last;for(const c of conns){
+  try{return await callOne(c,c.model,messages,maxTokens)}
+  catch(e){last=e;
+   /* модель пропала, платная или «думает» слишком долго — подбираем другую и повторяем */
+   if(['model','pay','empty'].includes(errKind(e))&&!c._healed){c._healed=true;try{status('Подбираю другую модель для '+nameOf(c)+'…');await pickModel(c);saveSet();return await callOne(c,c.model,messages,maxTokens)}catch(e2){last=e2}}}}
+ throw last}
+async function sttCall(c,pcm,signal){
+ const fd=new FormData();fd.append('file',new Blob([wavBytes(pcm)],{type:'audio/wav'}),'audio.wav');fd.append('model',c.amodel);fd.append('language',set.lang.slice(0,2));fd.append('response_format','json');
+ let r;try{r=await fetch(c.base.replace(/\/$/,'')+'/audio/transcriptions',{method:'POST',signal,headers:c.key?{Authorization:'Bearer '+c.key}:{},body:fd})}
+ catch(e){if(e.name==='AbortError')throw e;throw new Error(`${nameOf(c)}: нет ответа при расшифровке`)}
+ if(!r.ok)throw httpErr(c,c.amodel,r.status,await r.text());
+ const j=await r.json();return str(j.text)}
+async function llmAudio(pcm,prompt,signal){
  const conns=set.conns.filter(audioOk);
- if(!conns.length)throw new Error('Для расшифровки файлов нужен ключ Google Gemini или OpenRouter — добавьте его в настройках');
- const msg=[{role:'user',content:[{type:'text',text:prompt},{type:'input_audio',input_audio:{data:b64,format:'wav'}}]}];
- let last;for(const c of conns){try{return await callOne(c,c.amodel,msg,8192,signal,true)}catch(e){if(e.name==='AbortError')throw e;last=e}}throw last}
+ if(!conns.length)throw new Error('Ни один ключ не умеет расшифровывать аудио. Подойдут, например, Google Gemini, OpenRouter, OpenAI или Groq');
+ let last,b64=null;for(const c of conns){try{
+   if(STT.test(c.amodel))return await sttCall(c,pcm,signal);
+   b64=b64||await wavB64(pcm);
+   return await callOne(c,c.amodel,[{role:'user',content:[{type:'text',text:prompt},{type:'input_audio',input_audio:{data:b64,format:'wav'}}]}],8192,signal,true)}
+  catch(e){if(e.name==='AbortError')throw e;last=e}}throw last}
 const parseJson=t=>{const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('ИИ ответил не в формате JSON');return JSON.parse(t.slice(a,b+1))};
 
 let busy=false,again=false,lastSumAt=Date.now(),backoff=0;
@@ -289,7 +360,7 @@ async function summarize(force){
  const ctx=`Разделы конспекта: ${note.sections.map(s=>s.title).join(' | ')||'(пока нет)'}\nПоследний раздел «${ls?.title||''}», его последние пункты:\n${(ls?.points||[]).slice(-6).map(p=>'- '+p).join('\n')||'(нет)'}\nУже записано: ${note.terms.map(t=>t.term).join(', ')||'(ничего)'}`;
  const prompt=`Ты ведёшь живой конспект ${m.name} на языке речи. Речь распознаётся автоматически, в ней бывают ошибки, повторы и слова-паразиты: исправляй по смыслу, ничего не выдумывай.\n\n${ctx}\n\nНОВЫЙ ФРАГМЕНТ РЕЧИ:\n"""${txt}"""\n\nВерни ТОЛЬКО JSON без пояснений:\n{"newSection": название нового раздела, если тема заметно сменилась или разделов ещё нет, иначе null,\n "points": [${m.points}; только из нового фрагмента, без повторов уже записанного; пустой массив, если в фрагменте нет содержания],\n "terms": [{"term":"...","def":"..."}] — ${m.terms}; только новые, иначе пустой массив}`;
  try{
-  const o=parseJson(await llm([{role:'user',content:prompt}],1500));
+  const o=parseJson(await llm([{role:'user',content:prompt}],4096));
   if(note===cur)commitEdit();
   if(o.newSection||!note.sections.length)note.sections.push({title:str(o.newSection||'Начало'),points:[]});
   const pts=(Array.isArray(o.points)?o.points:[]).map(str).filter(Boolean);note.sections.at(-1).points.push(...pts);
@@ -306,9 +377,9 @@ $('#bFinal').onclick=async()=>{
  const b=$('#bFinal');b.disabled=true;status('Пишу итоговый конспект…');
  const m=MODES[note.mode];
  const shape=note.mode==='story'?'## Пересказ (связный текст от третьего лица, абзацами)\n## Кто есть кто\n## Места и даты\n## Дословные фразы рассказчика':note.mode==='lecture'?'## Тема и главная мысль\n## Основное содержание (подразделы ### по темам, списки)\n## Термины и определения\n## Что выучить к экзамену / вопросы для самопроверки':'## Кратко\n## Обсудили\n## Решения\n## Задачи (кто, что, когда)\n## Открытые вопросы';
- try{const t=await llm([{role:'user',content:`Составь аккуратный итоговый конспект ${m.name} по полной расшифровке ниже. Расшифровка автоматическая и с ошибками — исправляй по смыслу, не выдумывай. Пиши на языке речи, в Markdown: заголовки ##/###, списки «- », **жирный** для ключевого. Структура:\n${shape}\n\nЖИВЫЕ ЗАМЕТКИ:\n${note.sections.map(s=>'## '+s.title+'\n'+s.points.map(p=>'- '+p).join('\n')).join('\n')}\n\nПОЛНАЯ РАСШИФРОВКА:\n"""${note.segs.map(s=>s.x).join(' ')}"""`}],6000);
+ try{const t=await llm([{role:'user',content:`Составь аккуратный итоговый конспект ${m.name} по полной расшифровке ниже. Расшифровка автоматическая и с ошибками — исправляй по смыслу, не выдумывай. Пиши на языке речи, в Markdown: заголовки ##/###, списки «- », **жирный** для ключевого. Структура:\n${shape}\n\nЖИВЫЕ ЗАМЕТКИ:\n${note.sections.map(s=>'## '+s.title+'\n'+s.points.map(p=>'- '+p).join('\n')).join('\n')}\n\nПОЛНАЯ РАСШИФРОВКА:\n"""${note.segs.map(s=>s.x).join(' ')}"""`}],8192);
   note.final=t;save(note);if(note===cur){renderNb();tab('nb')}status('Итоговый конспект готов');
-  if(!note.title){try{const tt=await llm([{role:'user',content:'Придумай название из 2–6 слов для этого конспекта. Ответь только названием, без кавычек.\n\n'+note.final.slice(0,1500)}],40);note.title=tt.replace(/^["«]|["»]$/g,'').slice(0,120);save(note);if(note===cur)renderAll()}catch{}}}
+  if(!note.title){try{const tt=await llm([{role:'user',content:'Придумай название из 2–6 слов для этого конспекта. Ответь только названием, без кавычек.\n\n'+note.final.slice(0,1500)}],1024);note.title=tt.replace(/^["«]|["»]$/g,'').slice(0,120);save(note);if(note===cur)renderAll()}catch{}}}
  catch(e){status('Ошибка ИИ: '+e.message)}
  b.disabled=false};
 
@@ -429,11 +500,12 @@ async function decodeAup3(file,onStep){
   for(const [at,f] of parts){const o=at-lead;for(let i=0;i<f.length;i++)pcm[o+i]+=f[i]}return pcm}
  finally{db.close()}}
 
-function wavB64(pcm){
+function wavBytes(pcm){
  const n=pcm.length,b=new ArrayBuffer(44+n*2),v=new DataView(b);const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,RATE,true);v.setUint32(28,RATE*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
  for(let i=0;i<n;i++){const s=Math.max(-1,Math.min(1,pcm[i]));v.setInt16(44+i*2,s<0?s*32768:s*32767,true)}
- return new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(',')[1]);fr.readAsDataURL(new Blob([b]))})}
+ return b}
+const wavB64=pcm=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(',')[1]);fr.readAsDataURL(new Blob([wavBytes(pcm)]))});
 /* режем на куски по ~2 минуты, стараясь резать в паузе */
 function cuts(pcm){
  const res=[];let s=0;const L=CHUNK*RATE,W=RATE/20;
@@ -446,7 +518,7 @@ const setJob=(t,v)=>{$('#job').hidden=!t;$('#jobT').textContent=t||'';if(v!=null
 async function transcribeFile(file){
  if(recOn)return toast('Сначала остановите запись с микрофона');
  if(job)return toast('Уже идёт расшифровка другого файла');
- if(!set.conns.some(audioOk))return toast('Для расшифровки файлов добавьте в настройках ключ Google Gemini или OpenRouter и нажмите «Подобрать автоматически»');
+ if(!set.conns.some(audioOk))return toast('Ни у одного ключа нет модели для аудио. Подойдут, например, ключи Google Gemini, OpenRouter, OpenAI или Groq');
  const ext=(file.name.split('.').pop()||'').toLowerCase(),base=file.name.replace(/\.[^.]+$/,'');
  if(cur.segs.length){await save();loadNote({...blank(),mode:cur.mode,title:base})}
  else if(!cur.title){cur.title=base;renderAll()}
@@ -462,7 +534,7 @@ async function transcribeFile(file){
   for(const [i,[a,b]] of parts.entries()){
    setJob(`Расшифровка «${file.name}»: фрагмент ${i+1} из ${parts.length} (${fmt(a/RATE)} из ${fmt(dur)})`,i/parts.length);
    let txt='',tries=0;
-   while(true){try{txt=await llmAudio(await wavB64(pcm.subarray(a,b)),prompt,ctl.signal);break}
+   while(true){try{txt=await llmAudio(pcm.subarray(a,b),prompt,ctl.signal);break}
     catch(e){if(e.name==='AbortError')throw e;if(++tries>=3)throw e;setJob(`Повтор фрагмента ${i+1} через 20 с: ${e.message}`);await sleep(20000);stop()}}
    const paras=txt.replace(/```\w*/g,'').split(/\n+/).map(x=>x.trim()).filter(Boolean);
    const totalLen=paras.reduce((s,x)=>s+x.length,0)||1;let acc=0;
@@ -506,40 +578,28 @@ $('#fImp').onchange=async e=>{try{const a=JSON.parse(await e.target.files[0].tex
 
 /* ---------- окно настроек ---------- */
 let draft=[];
-const picker=(c,i,f,label)=>`<div class="field"><span class="lbl">${label}</span><div class="mp" data-i="${i}" data-pf="${f}"><button type="button" class="mpb" aria-haspopup="listbox"><span>${esc(c[f])||'не выбрана'}</span></button><input type="hidden" data-f="${f}" value="${esc(c[f])}"></div></div>`;
-const connHtml=(c,i)=>{const p=PRESETS[c.preset]||PRESETS.custom;return`<div class="conn" data-i="${i}">
- <div class="head full">Ключ ${i+1}<span class="badge" data-f2="badge">${c.key||c.preset==='custom'?esc(p.name):'вставьте ключ'}</span></div>
- <label class="full">Ключ API<input data-f="key" type="password" autocomplete="off" spellcheck="false" value="${esc(c.key)}" placeholder="sk-or-…, nvapi-… или AIza…"></label>
- ${picker(c,i,'model','Модель для конспекта')}
- ${p.audio?picker(c,i,'amodel','Модель для аудиофайлов'):'<div class="field"><span class="lbl">Аудиофайлы</span><span class="note">NVIDIA не расшифровывает аудио — для файлов нужен ключ Google или OpenRouter.</span></div>'}
- <div class="row full"><button type="button" data-a="auto">Подобрать автоматически</button><button type="button" data-a="test">Проверить</button><button type="button" data-a="up">Выше</button><button type="button" data-a="rm" style="color:var(--red)">Убрать</button></div>
+const picker=(c,i,f,label,none)=>`<div class="field"><span class="lbl">${label}</span><div class="mp" data-i="${i}" data-pf="${f}"><button type="button" class="mpb" aria-haspopup="listbox"><span>${esc(c[f])||none}</span></button><input type="hidden" data-f="${f}" value="${esc(c[f])}"></div></div>`;
+const connHtml=(c,i)=>`<div class="conn" data-i="${i}">
+ <div class="head full">Ключ ${i+1}<span class="badge">${c.base&&(c.models||c.model)?esc(hostName(c.base)):'сервис определится сам'}</span></div>
+ <label class="full">Ключ API любого сервиса<input data-f="key" type="password" autocomplete="off" spellcheck="false" value="${esc(c.key)}" placeholder="вставьте ключ — остальное приложение сделает само"></label>
+ ${picker(c,i,'model','Модель для конспекта','подберётся сама')}
+ ${picker(c,i,'amodel','Модель для аудиофайлов','нет — этот ключ не для аудио')}
+ <div class="row full"><button type="button" data-a="auto">Подобрать заново</button><button type="button" data-a="test">Проверить</button><button type="button" data-a="up">Выше</button><button type="button" data-a="rm" style="color:var(--red)">Убрать</button></div>
  <span class="note full" data-f2="msg" role="status">${esc(c._msg||'')}</span>
- <details class="more full"><summary>Дополнительно</summary><div class="in">
-  <label>Сервис<select data-f="preset">${Object.entries(PRESETS).map(([k,q])=>`<option value="${k}"${c.preset===k?' selected':''}>${q.name}</option>`).join('')}</select></label>
-  <label>Подпись<input data-f="label" value="${esc(c.label)}" placeholder="например, OpenRouter 1"></label>
-  <label class="full">Адрес API<input data-f="base" value="${esc(c.base)}"></label></div></details></div>`};
-const readDraft=()=>document.querySelectorAll('.conn').forEach(el=>{const c=draft[+el.dataset.i];if(!c)return;el.querySelectorAll('[data-f]').forEach(f=>{c[f.dataset.f]=f.value.trim()})});
+ <details class="more full"><summary>Дополнительно: адрес API и подпись</summary><div class="in">
+  <label class="full">Адрес API (OpenAI-совместимый, обычно оканчивается на /v1). Пусто — определить по ключу<input data-f="base" value="${esc(c.manualBase||isLocal(c.base)?c.base:'')}" placeholder="${esc(c.base||'https://…/v1')}"></label>
+  <label class="full">Подпись<input data-f="label" value="${esc(c.label)}" placeholder="например, ключ с телефона"></label></div></details></div>`;
+const readDraft=()=>document.querySelectorAll('.conn').forEach(el=>{const c=draft[+el.dataset.i];if(!c)return;el.querySelectorAll('[data-f]').forEach(f=>{const v=f.dataset.f==='key'?cleanKey(f.value):f.value.trim();
+ if(f.dataset.f==='base'){if(v){if(v!==c.base){c.base=v.replace(/\/(chat\/completions|models)\/?$/,'');c.manualBase=true}}else if(c.manualBase){c.manualBase=false;c.base=''}}else c[f.dataset.f]=v})});
 const renderConns=()=>{$('#conns').innerHTML=draft.map(connHtml).join('')||'<p class="note">Нет ключей.</p>'};
 const connMsg=(i,t)=>{const c=draft[i];if(c)c._msg=t;const el=document.querySelector(`.conn[data-i="${i}"] [data-f2=msg]`);if(el)el.textContent=t};
-const setPreset=(c,k)=>{c.preset=k;c.base=PRESETS[k].base;c.model='';c.amodel='';c.models=null;c.audioIds=null};
-async function loadModels(c){
- const r=await fetch(c.base.replace(/\/$/,'')+'/models',{headers:c.key?{Authorization:'Bearer '+c.key}:{}});
- if(!r.ok)throw new Error(r.status===401||r.status===403?'ключ не подошёл':'ошибка '+r.status);
- const j=await r.json();const data=Array.isArray(j.data)?j.data:Array.isArray(j.models)?j.models:[];
- c.models=[...new Set(data.map(m=>str(m.id||m.name).replace(/^models\//,'')).filter(Boolean))].sort();
- const au=data.filter(m=>(m.architecture?.input_modalities||[]).includes('audio')).map(m=>str(m.id));c.audioIds=au.length?au:null;
- return c.models}
 async function autoPick(i){
  const c=draft[i];if(!c)return;
- try{
-  connMsg(i,'Загружаю список моделей…');await loadModels(c);if(draft[i]!==c)return;
-  const cands=rank(c.preset,c.models,false,c.audioIds).slice(0,8);let ok='';
-  for(const m of cands){connMsg(i,'Проверяю '+m+'…');try{await callOne(c,m,[{role:'user',content:'Ответь одним словом: работает'}],40);ok=m;break}catch(e){if(/ключ не подошёл/.test(e.message)){connMsg(i,e.message);return}}}
-  if(draft[i]!==c)return;readDraft();
-  if(ok)c.model=ok;
-  if(PRESETS[c.preset]?.audio&&!isLocal(c.base))c.amodel=rank(c.preset,c.models,true,c.audioIds)[0]||c.amodel;
-  renderConns();connMsg(i,ok?`Готово: ${ok}${c.amodel?', для аудио — '+c.amodel:''}. Всего моделей: ${c.models.length}.`:'Ни одна из подходящих моделей не ответила — выберите модель вручную и нажмите «Проверить».')}
- catch(e){connMsg(i,'Не удалось получить список моделей: '+e.message)}}
+ if(!c.key&&!isLocal(c.base))return connMsg(i,'Сначала вставьте ключ');
+ if(!c.manualBase&&!isLocal(c.base))c.base='';c.models=null;c.freeOnly=false;
+ try{await pickModel(c,t=>connMsg(i,t));if(draft[i]!==c)return;renderConns();
+  connMsg(i,`Готово: ${hostName(c.base)}, модель ${c.model}${c.freeOnly?' (бесплатная)':''}. ${c.amodel?'Аудиофайлы: '+c.amodel+'.':'Аудиофайлы этим ключом не расшифровать.'}`)}
+ catch(e){if(draft[i]===c){renderConns();connMsg(i,'Не получилось: '+e.message)}}}
 function openPicker(mp){
  document.querySelectorAll('.mpp').forEach(x=>x.remove());
  const i=+mp.dataset.i,f=mp.dataset.pf,c=draft[i];
@@ -547,11 +607,10 @@ function openPicker(mp){
  const inp=box.querySelector('input'),list=box.querySelector('.mpl');
  const draw=()=>{const q=inp.value.trim().toLowerCase();
   if(!c.models){list.innerHTML='<div class="mpe">Загружаю список…</div>';return}
-  const r=rank(c.preset,c.models,f==='amodel',c.audioIds).slice(0,3);
-  const pool=f==='amodel'&&c.audioIds?c.audioIds:c.models;
-  const items=[...r,...pool.filter(x=>!r.includes(x))].filter(x=>!q||x.toLowerCase().includes(q));
-  list.innerHTML=items.slice(0,500).map(x=>`<button type="button" class="mpi" role="option" data-v="${esc(x)}" aria-selected="${x===c[f]}"><span>${esc(x)}</span>${r.includes(x)?'<small>рекомендуем</small>':''}</button>`).join('')||`<div class="mpe">Ничего не найдено. Нажмите Enter, чтобы использовать «${esc(inp.value)}» как есть.</div>`};
- const choose=v=>{c[f]=v;mp.querySelector('input[data-f]').value=v;mp.querySelector('.mpb span').textContent=v||'не выбрана';box.remove();mp.querySelector('.mpb').focus()};
+  const r=(f==='amodel'?rankAudio(c):rankChat(c)).slice(0,3);
+  const items=[...(f==='amodel'?['']:[]),...r,...c.models.filter(x=>!r.includes(x))].filter(x=>!q||x.toLowerCase().includes(q));
+  list.innerHTML=items.slice(0,500).map(x=>`<button type="button" class="mpi" role="option" data-v="${esc(x)}" aria-selected="${x===(c[f]||'')}"><span>${x?esc(x):'не расшифровывать аудио этим ключом'}</span>${r.includes(x)?'<small>рекомендуем</small>':c.free?.includes(x)?'<small>бесплатно</small>':''}</button>`).join('')||`<div class="mpe">Ничего не найдено. Нажмите Enter, чтобы использовать «${esc(inp.value)}» как есть.</div>`};
+ const choose=v=>{c[f]=v;mp.querySelector('input[data-f]').value=v;mp.querySelector('.mpb span').textContent=v||(f==='amodel'?'нет — этот ключ не для аудио':'подберётся сама');box.remove();mp.querySelector('.mpb').focus()};
  inp.oninput=draw;
  inp.onkeydown=e=>{const its=list.querySelectorAll('.mpi');
   if(e.key==='Enter'){e.preventDefault();const q=inp.value.trim();choose(its.length&&(!q||its.length===1)?its[0].dataset.v:q||c[f])}
@@ -561,31 +620,32 @@ function openPicker(mp){
  list.onkeydown=e=>{const b=e.target.closest('.mpi');if(!b)return;if(e.key==='ArrowDown'){e.preventDefault();b.nextElementSibling?.focus()}else if(e.key==='ArrowUp'){e.preventDefault();(b.previousElementSibling||inp).focus()}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();box.remove();mp.querySelector('.mpb').focus()}};
  draw();inp.focus();
  if(!c.models){if(!c.key&&!isLocal(c.base)){list.innerHTML='<div class="mpe">Сначала вставьте ключ.</div>';return}
-  loadModels(c).then(draw).catch(e=>{list.innerHTML=`<div class="mpe">Не удалось получить список: ${esc(e.message)}. Можно ввести название модели вручную и нажать Enter.</div>`})}}
+  findBase(c,()=>{}).then(draw).catch(e=>{list.innerHTML=`<div class="mpe">Не удалось получить список: ${esc(e.message)}. Можно ввести название модели вручную и нажать Enter.</div>`})}}
 $('#conns').addEventListener('click',async e=>{
  const mpb=e.target.closest('.mpb');if(mpb){readDraft();const mp=mpb.closest('.mp');if(mp.querySelector('.mpp'))mp.querySelector('.mpp').remove();else openPicker(mp);return}
  const a=e.target.dataset.a;if(!a)return;readDraft();const el=e.target.closest('.conn'),i=+el.dataset.i,c=draft[i];
  if(a==='rm'){draft.splice(i,1);return renderConns()}
  if(a==='up'){if(i>0)[draft[i-1],draft[i]]=[draft[i],draft[i-1]];return renderConns()}
- if(a==='auto'){if(!c.key&&!isLocal(c.base))return connMsg(i,'Сначала вставьте ключ');return autoPick(i)}
- if(a==='test'){if(!c.model)return connMsg(i,'Модель не выбрана — нажмите «Подобрать автоматически»');connMsg(i,'Проверяю…');try{const t=await callOne(c,c.model,[{role:'user',content:'Ответь одним словом: работает'}],40);connMsg(i,'Работает: '+t.slice(0,40))}catch(err){connMsg(i,err.message.slice(0,220))}}});
-$('#conns').addEventListener('change',e=>{const f=e.target.dataset.f,el=e.target.closest('.conn');if(!el||!f)return;const i=+el.dataset.i;readDraft();const c=draft[i];
- if(f==='preset'){setPreset(c,c.preset);renderConns()}
- if(f==='base'){c.models=null}
- if(f==='key'){const k=detect(c.key);if(k&&(k!==c.preset||!c.model)){setPreset(c,k);renderConns();autoPick(i)}else if(!k&&c.key&&!isLocal(c.base))connMsg(i,'Сервис не определился по ключу — выберите его в «Дополнительно» и нажмите «Подобрать автоматически»')}});
-$('#conns').addEventListener('input',e=>{if(e.target.dataset.f!=='key')return;const k=detect(e.target.value.trim());const b=e.target.closest('.conn').querySelector('[data-f2=badge]');if(b)b.textContent=k?PRESETS[k].name:'вставьте ключ'});
+ if(a==='auto')return autoPick(i);
+ if(a==='test'){if(!c.model||!c.base)return autoPick(i);connMsg(i,'Проверяю…');try{await callOne(c,c.model,[{role:'user',content:'Ответь одним словом: работает'}],1024,undefined,true);connMsg(i,`Работает: ${hostName(c.base)}, ${c.model}`)}catch(err){connMsg(i,err.message.slice(0,260))}}});
+$('#conns').addEventListener('change',e=>{const f=e.target.dataset.f,el=e.target.closest('.conn');if(!el||!f)return;const i=+el.dataset.i,c=draft[i],old=c.key;readDraft();
+ if(f==='key'&&c.key&&c.key!==old){c.model='';c.amodel='';autoPick(i)}
+ if(f==='base'){c.models=null;if(c.key||isLocal(c.base))autoPick(i)}});
+$('#conns').addEventListener('paste',e=>{if(e.target.dataset.f==='key')setTimeout(()=>e.target.blur(),0)});
 document.addEventListener('click',e=>{if(!e.target.closest('.mp'))document.querySelectorAll('.mpp').forEach(x=>x.remove())});
-$('#addConn').onclick=()=>{readDraft();draft.push({preset:'google',label:'',key:'',model:'',amodel:'',base:PRESETS.google.base});renderConns();document.querySelector(`.conn[data-i="${draft.length-1}"] [data-f=key]`)?.focus()};
-$('#bSet').onclick=()=>{draft=structuredClone(set.conns).map(c=>({...c,preset:PRESETS[c.preset]?c.preset:'custom',_msg:''}));if(!draft.length)$('#addConn').onclick();else renderConns();$('#sLang').value=set.lang;$('#sEvery').value=set.every;$('#sWake').checked=set.wake;$('#dSet').showModal()};
+$('#addConn').onclick=()=>{readDraft();draft.push({label:'',key:'',model:'',amodel:'',base:''});renderConns();document.querySelector(`.conn[data-i="${draft.length-1}"] [data-f=key]`)?.focus()};
+$('#bSet').onclick=()=>{draft=structuredClone(set.conns).map(c=>({label:c.label||'',key:c.key||'',model:c.model||'',amodel:c.amodel||'',base:c.base||'',manualBase:!!c.manualBase||(c.preset==='custom'&&!!c.base),_msg:''}));if(!draft.length)$('#addConn').onclick();else renderConns();$('#sLang').value=set.lang;$('#sEvery').value=set.every;$('#sWake').checked=set.wake;$('#dSet').showModal()};
 $('#cancelSet').onclick=()=>$('#dSet').close();
-$('#saveSet').onclick=()=>{readDraft();set.conns=draft.filter(c=>c.key||isLocal(c.base)).map(({_msg,models,audioIds,...c})=>c);set.lang=$('#sLang').value;set.every=Math.max(40,+$('#sEvery').value||120);set.wake=$('#sWake').checked;saveSet();renderAll();
- const miss=set.conns.filter(c=>!c.model).length;toast(miss?'Сохранено. У части ключей не выбрана модель — нажмите «Подобрать автоматически»':'Настройки сохранены')};
+$('#saveSet').onclick=e=>{readDraft();if(document.querySelector('.conn [data-f2=msg]')&&draft.some(c=>/^(Проверяю|Загружаю)/.test(c._msg||''))){e.preventDefault();return toast('Подождите, ещё идёт подбор модели')}
+ set.conns=draft.filter(c=>c.key||isLocal(c.base)).map(c=>({...c}));set.lang=$('#sLang').value;set.every=Math.max(40,+$('#sEvery').value||120);set.wake=$('#sWake').checked;saveSet();renderAll();
+ const miss=set.conns.filter(c=>!c.model).length;toast(miss?'Сохранено. Для части ключей модель не подобрана — откройте настройки и посмотрите сообщение под ключом':'Настройки сохранены');
+ if(miss)set.conns.filter(c=>!c.model).forEach(c=>pickModel(c).then(saveSet).catch(()=>{}))};
 $('#fSet').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')e.preventDefault()});
 
 /* ---------- старт ---------- */
 (async()=>{await openDb();const last=localStorage.getItem('k_last');const a=await store.all();const n=a.find(x=>x.id===last);if(n)cur=norm(n);renderAll();
  if(!set.conns.length)status('Начните с «Настройки»: вставьте ключ ИИ');
- else if(set.conns.some(c=>(c.key||isLocal(c.base))&&!c.model))status('В настройках есть ключ без модели — нажмите «Подобрать автоматически»')})();
+ for(const c of set.conns){if(c.preset==='custom'&&c.base)c.manualBase=true;if((c.key||isLocal(c.base))&&(!c.model||!c.base||c.preset))pickModel(c).then(saveSet).catch(()=>{})}})();
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
