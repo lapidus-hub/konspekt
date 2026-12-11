@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Живой конспект</title>
+<meta name="theme-color" content="#1f3fa8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;700&family=Caveat:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: спокойный рабочий инструмент студента, без лишнего
+   IDEA: школьная тетрадь в клетку с красными полями — конспект пишется прямо в ней
+   PICTURE: сама страница тетради, растущая во время записи
+   COLOUR+TYPE: чернильно-синий, белая бумага, красные поля как акцент; Golos Text + Caveat для заголовков разделов
+   LAYOUT: панель записи сверху, тетрадь слева, стенограмма справа; на телефоне — вкладки */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#0e1220);--paper:light-dark(#fff,#161b2c);--grid:light-dark(#dfe6f3,#222a42);--ink:light-dark(#18213a,#e4e8f4);--soft:light-dark(#5b6580,#9aa3bd);--blue:light-dark(#1f3fa8,#8ea6ff);--red:light-dark(#d8403a,#ff7a70);--line:light-dark(#d5dbe8,#2a3250);--chip:light-dark(#e3e9f8,#222b48)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Golos Text",system-ui,sans-serif;overflow-x:clip;min-height:100dvh}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--paper);border-radius:10px;min-height:44px;padding:0 14px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[contenteditable]:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+input,select,textarea{font-size:16px;border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:10px 12px;width:100%}
+header{display:flex;gap:10px;align-items:center;padding:10px max(3vw,12px);background:light-dark(#1f3fa8,#1c2a66);color:#fff;flex-wrap:wrap}
+header button{background:transparent;color:#fff;border-color:#ffffff55}
+#title{flex:1 1 200px;background:transparent;border:0;color:#fff;font-size:20px;font-weight:700;padding:6px 4px}
+#title::placeholder{color:#ffffffaa}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:14px max(3vw,12px);background:var(--paper);border-bottom:1px solid var(--line)}
+.modes{display:flex;gap:6px;flex-wrap:wrap}
+.modes button{background:var(--chip);border-color:transparent}
+.modes button[aria-pressed=true]{background:light-dark(#1f3fa8,#3d5bd8);color:#fff}
+#rec{background:#d23a34;color:#fff;border:0;font-weight:700;min-width:150px;display:flex;gap:10px;align-items:center;justify-content:center}
+#rec .dot{width:12px;height:12px;border-radius:50%;background:#fff}
+#rec.on .dot{animation:p 1.2s infinite}
+@keyframes p{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){#rec.on .dot{animation:none}}
+#timer{font-variant-numeric:tabular-nums;white-space:nowrap}
+#status{color:var(--soft);font-size:14px;flex:1 1 220px}
+.grow{flex:1}
+main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;padding:16px max(3vw,12px);max-width:1400px;margin:auto}
+.tabs{display:none}
+.nb{background:var(--paper);border-radius:6px;box-shadow:0 1px 0 var(--line),0 10px 30px -18px #0003;padding:22px 22px 40px 64px;position:relative;min-height:60vh;
+ background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:22px 22px}
+.nb::before{content:"";position:absolute;top:0;bottom:0;left:44px;width:2px;background:var(--red);opacity:.7}
+.nb h2{font:600 30px/1.1 Caveat,cursive;color:var(--blue);margin:18px 0 6px}
+.nb ul{margin:0 0 6px;padding-left:20px}
+.nb li{margin:4px 0}
+.nb [contenteditable]{border-radius:4px}
+.nb .terms{margin-top:22px;border-top:2px dashed var(--line);padding-top:8px}
+.nb .terms dt{font-weight:700;color:var(--blue)}.nb .terms dd{margin:0 0 8px 0}
+.final{border:2px solid var(--blue);border-radius:10px;padding:6px 16px 14px;margin-bottom:22px;background:var(--paper)}
+.final h3{font:600 26px/1.1 Caveat,cursive;color:var(--blue);margin:14px 0 4px}
+.empty{color:var(--soft);padding:30px 0}
+.side{display:flex;flex-direction:column;gap:12px}
+.tr{background:var(--paper);border-radius:6px;border:1px solid var(--line);padding:12px 14px;max-height:70vh;overflow:auto;font-size:15px}
+.tr p{margin:0 0 8px}.tr time{color:var(--red);font-size:13px;margin-right:8px;font-variant-numeric:tabular-nums}
+.tr .part{color:var(--soft);font-style:italic}
+.manual{display:flex;gap:8px}.manual textarea{min-height:44px;height:44px;resize:vertical}
+.note{font-size:14px;color:var(--soft)}
+.warn{background:light-dark(#fff1ef,#3a1b1b);border:1px solid var(--red);border-radius:10px;padding:10px 14px;margin:0 max(3vw,12px);margin-top:12px;font-size:15px}
+dialog{border:0;border-radius:14px;padding:0;max-width:min(640px,94vw);width:100%;background:var(--paper);color:var(--ink);box-shadow:0 30px 80px -20px #0008}
+dialog::backdrop{background:#0008}
+.dlg{padding:18px 20px;display:flex;flex-direction:column;gap:12px;max-height:88dvh;overflow:auto}
+.dlg h3{margin:0;font-size:22px}
+.conn{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.conn .full{grid-column:1/-1}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+label{font-size:14px;color:var(--soft);display:grid;gap:4px}
+.list button.item{display:block;width:100%;text-align:left;padding:10px 12px;height:auto;margin-bottom:6px}
+.item small{color:var(--soft);display:block}
+.pri{background:light-dark(#1f3fa8,#3d5bd8);color:#fff;border:0}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:15px;max-width:92vw;z-index:9}
+@media(max-width:860px){
+ main{grid-template-columns:minmax(0,1fr);padding-top:8px}
+ .tabs{display:flex;gap:6px;padding:10px max(3vw,12px) 0}
+ .tabs button{flex:1}.tabs button[aria-selected=true]{background:light-dark(#1f3fa8,#3d5bd8);color:#fff}
+ main[data-tab=nb] .side,main[data-tab=tr] .nb{display:none}
+ .nb{padding-left:46px}.nb::before{left:30px}
+ .tr{max-height:none}
+ header{flex-wrap:nowrap;gap:6px}#title{flex:1 1 0;font-size:18px}header button{padding:0 10px}
+ .bar{gap:8px;padding-block:10px}#rec{flex:1 1 auto}#status{order:9;flex-basis:100%;font-size:13px}
+ #bFinal,#bCopy,#bMd{min-height:40px;padding:0 10px;font-size:14px}.modes button{min-height:40px;padding:0 12px}
+}
+</style>
+</head>
+<body>
+<header>
+ <input id="title" placeholder="Название записи" aria-label="Название записи">
+ <button id="bNotes">Записи</button>
+ <button id="bSet">Настройки</button>
+</header>
+<div class="bar">
+ <button id="rec" aria-pressed="false"><span class="dot"></span><span id="recL">Начать запись</span></button>
+ <span id="timer">0:00</span>
+ <div class="modes" role="group" aria-label="Режим">
+  <button data-m="lecture">Лекция</button><button data-m="story">История</button><button data-m="meeting">Разговор</button>
+ </div>
+ <span id="status">Готово к записи</span>
+ <button id="bFinal">Итоговый конспект</button>
+ <button id="bCopy">Копировать</button>
+ <button id="bMd">Скачать .md</button>
+</div>
+<div id="warn"></div>
+<div class="tabs" role="tablist"><button id="tNb" role="tab" aria-selected="true">Конспект</button><button id="tTr" role="tab" aria-selected="false">Стенограмма</button></div>
+<main id="main" data-tab="nb">
+ <article class="nb" id="nb" aria-live="polite"></article>
+ <section class="side">
+  <div class="tr" id="tr"></div>
+  <div class="manual"><textarea id="man" placeholder="Дописать текст вручную или вставить готовую расшифровку"></textarea><button id="bAdd">Добавить</button></div>
+  <p class="note">Конспект обновляется каждые ~<span id="nEvery">120</span> слов речи. Пункты и заголовки можно править прямо в тетради.</p>
+ </section>
+</main>
+
+<dialog id="dSet"><form class="dlg" method="dialog" id="fSet">
+ <h3>Настройки</h3>
+ <p class="note">Подключения к ИИ пробуются по порядку: если ключ упёрся в лимит или не ответил, приложение берёт следующий. Ключи хранятся только в этом браузере.</p>
+ <div id="conns"></div>
+ <div class="row"><button type="button" id="addConn">Добавить подключение</button></div>
+ <label>Язык речи<select id="sLang"><option value="ru-RU">Русский</option><option value="uk-UA">Українська</option><option value="be-BY">Беларуская</option><option value="en-US">English</option><option value="de-DE">Deutsch</option></select></label>
+ <label>Обновлять конспект каждые N слов<input id="sEvery" type="number" min="40" max="600" step="10"></label>
+ <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input id="sWake" type="checkbox" style="width:auto"> Не гасить экран во время записи</label>
+ <div class="row"><span class="grow"></span><button type="button" id="cancelSet">Отмена</button><button class="pri" id="saveSet" value="ok">Сохранить</button></div>
+</form></dialog>
+
+<dialog id="dNotes"><div class="dlg">
+ <h3>Записи</h3>
+ <div class="row"><button class="pri" id="bNew">Новая запись</button><button id="bExp">Резервная копия</button><label style="display:inline"><span class="note">Восстановить:</span> <input type="file" id="fImp" accept=".json,application/json" style="width:auto"></label></div>
+ <div class="list" id="list"></div>
+ <div class="row"><span class="grow"></span><button id="bDel" style="color:var(--red)">Удалить текущую</button><button id="cNotes">Закрыть</button></div>
+</div></dialog>
+
+<dialog id="dAsk"><form class="dlg" method="dialog"><p id="askT"></p><div class="row"><span class="grow"></span><button value="no">Отмена</button><button class="pri" value="yes">Да</button></div></form></dialog>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
+const toast=t=>{const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),3500)};
+const ask=t=>new Promise(r=>{const d=$('#dAsk');$('#askT').textContent=t;d.returnValue='';d.showModal();d.onclose=()=>r(d.returnValue==='yes')});
+
+/* ---------- хранилище (IndexedDB, запасной вариант localStorage) ---------- */
+let idb=null;
+const openDb=()=>new Promise(res=>{try{const r=indexedDB.open('konspekt',1);r.onupgradeneeded=()=>r.result.createObjectStore('notes',{keyPath:'id'});r.onsuccess=()=>{idb=r.result;res()};r.onerror=()=>res()}catch{res()}});
+const tx=(mode,fn)=>new Promise((res,rej)=>{const t=idb.transaction('notes',mode);const q=fn(t.objectStore('notes'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)});
+const store={
+ all:async()=>idb?await tx('readonly',s=>s.getAll()):JSON.parse(localStorage.getItem('k_notes')||'[]'),
+ put:async n=>{if(idb)return tx('readwrite',s=>s.put(n));const a=(await store.all()).filter(x=>x.id!==n.id);a.push(n);localStorage.setItem('k_notes',JSON.stringify(a))},
+ del:async id=>{if(idb)return tx('readwrite',s=>s.delete(id));localStorage.setItem('k_notes',JSON.stringify((await store.all()).filter(x=>x.id!==id)))}
+};
+
+/* ---------- настройки ---------- */
+const PRESETS={
+ openrouter:{name:'OpenRouter',base:'https://openrouter.ai/api/v1',model:'google/gemini-2.5-flash'},
+ google:{name:'Google Gemini',base:'https://generativelanguage.googleapis.com/v1beta/openai',model:'gemini-2.5-flash'},
+ nvidia:{name:'NVIDIA NIM',base:'https://integrate.api.nvidia.com/v1',model:'meta/llama-3.3-70b-instruct'},
+ custom:{name:'Другой (OpenAI-совместимый)',base:'http://localhost:11434/v1',model:''}
+};
+const defSet={conns:[],lang:'ru-RU',every:120,wake:true};
+let set;try{set={...defSet,...JSON.parse(localStorage.getItem('k_set')||'{}')}}catch{set={...defSet}}
+const saveSet=()=>{try{localStorage.setItem('k_set',JSON.stringify(set))}catch{}};
+
+/* ---------- запись ---------- */
+const MODES={
+ lecture:{name:'лекции на паре',points:'краткие пункты конспекта: определения, формулы, факты, примеры, перечисления, что преподаватель просил запомнить или что будет на экзамене',terms:'новые термины с кратким определением'},
+ story:{name:'устного рассказа (семейная история, воспоминания)',points:'короткий пересказ событий фрагмента своими словами, в прошедшем времени, с сохранением имён, мест, дат и ярких дословных фраз (в кавычках)',terms:'люди и места: кто это и кем приходится рассказчику, где находится'},
+ meeting:{name:'разговора или встречи',points:'ключевые мысли, решения, договорённости, задачи с ответственными и сроками, открытые вопросы',terms:'упомянутые люди, проекты и понятия'}
+};
+const blank=()=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:'',mode:'lecture',created:Date.now(),updated:Date.now(),dur:0,segs:[],done:0,sections:[],terms:[],final:''});
+const str=v=>typeof v==='string'?v:v==null?'':String(v);
+const norm=n=>{const b=blank();n=n&&typeof n==='object'?n:{};return{...b,id:str(n.id)||b.id,title:str(n.title),mode:MODES[n.mode]?n.mode:'lecture',created:+n.created||b.created,updated:+n.updated||b.updated,dur:+n.dur||0,
+ segs:(Array.isArray(n.segs)?n.segs:[]).filter(x=>x&&typeof x==='object').map(x=>({t:+x.t||0,x:str(x.x)})),done:Math.max(0,+n.done||0),
+ sections:(Array.isArray(n.sections)?n.sections:[]).filter(x=>x&&typeof x==='object').map(x=>({title:str(x.title),points:(Array.isArray(x.points)?x.points:[]).map(str)})),
+ terms:(Array.isArray(n.terms)?n.terms:[]).filter(x=>x&&typeof x==='object').map(x=>({term:str(x.term),def:str(x.def)})),final:str(n.final)}};
+let cur=blank();
+
+const save=async(n=cur)=>{n.updated=Date.now();try{await store.put(structuredClone(n));if(n===cur)localStorage.setItem('k_last',n.id)}catch(e){toast('Не удалось сохранить: '+e.message)}};
+let saveT=null;const saveSoon=()=>{clearTimeout(saveT);saveT=setTimeout(save,1500)};
+
+/* ---------- отрисовка ---------- */
+const renderMd=md=>{let h='',ul=false;const inl=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+ for(const raw of md.split('\n')){const l=raw.trim();
+  if(/^[-*•]\s+/.test(l)){if(!ul){h+='<ul>';ul=true}h+='<li>'+inl(l.replace(/^[-*•]\s+/,''))+'</li>';continue}
+  if(ul){h+='</ul>';ul=false}
+  if(/^#{1,4}\s/.test(l))h+='<h3>'+inl(l.replace(/^#+\s*/,''))+'</h3>';else if(l)h+='<p>'+inl(l)+'</p>'}
+ return h+(ul?'</ul>':'')};
+const commitEdit=()=>{const el=document.activeElement;if(el&&el.isContentEditable&&$('#nb').contains(el)){const i=+el.dataset.s,v=el.textContent.trim();if(cur.sections[i]){if(el.dataset.p!==undefined){if(v)cur.sections[i].points[+el.dataset.p]=v}else cur.sections[i].title=v}}};
+const renderNb=()=>{commitEdit();
+ const fin=cur.final?`<div class="final">${renderMd(cur.final)}</div>`:'';
+ const secs=cur.sections.map((s,i)=>`<h2 contenteditable data-s="${i}">${esc(s.title)}</h2><ul>${s.points.map((p,j)=>`<li contenteditable data-s="${i}" data-p="${j}">${esc(p)}</li>`).join('')}</ul>`).join('');
+ const terms=cur.terms.length?`<dl class="terms"><h2>${cur.mode==='lecture'?'Термины':cur.mode==='story'?'Люди и места':'Упомянуто'}</h2>${cur.terms.map(t=>`<dt>${esc(t.term)}</dt><dd>${esc(t.def)}</dd>`).join('')}</dl>`:'';
+ $('#nb').innerHTML=fin+secs+terms||'<p class="empty">Нажмите «Начать запись» — здесь появится конспект. Сначала укажите ключ ИИ в настройках.</p>'};
+const renderTr=()=>{const tr=$('#tr');const stick=tr.scrollHeight-tr.scrollTop-tr.clientHeight<60;
+ tr.innerHTML=(cur.segs.map(s=>`<p><time>${fmt(s.t)}</time>${esc(s.x)}</p>`).join('')||'<p class="note">Здесь будет дословная расшифровка.</p>')+`<p class="part" id="part"></p>`;
+ if(stick)tr.scrollTop=tr.scrollHeight};
+const renderAll=()=>{$('#title').value=cur.title;document.querySelectorAll('.modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===cur.mode));$('#timer').textContent=fmt(cur.dur);$('#nEvery').textContent=set.every;renderNb();renderTr()};
+
+$('#nb').addEventListener('focusout',e=>{const el=e.target,i=+el.dataset.s;if(isNaN(i)||!cur.sections[i])return;const v=el.textContent.trim();
+ if(el.dataset.p!==undefined){const j=+el.dataset.p;if(v)cur.sections[i].points[j]=v;else{cur.sections[i].points.splice(j,1);renderNb()}}else cur.sections[i].title=v;saveSoon()});
+$('#title').oninput=()=>{cur.title=$('#title').value;saveSoon()};
+document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>{cur.mode=b.dataset.m;renderAll();saveSoon()});
+const tab=t=>{$('#main').dataset.tab=t;$('#tNb').setAttribute('aria-selected',t==='nb');$('#tTr').setAttribute('aria-selected',t==='tr')};
+$('#tNb').onclick=()=>tab('nb');$('#tTr').onclick=()=>tab('tr');
+const status=t=>$('#status').textContent=t;
+
+/* ---------- ИИ ---------- */
+async function llm(messages,maxTokens){
+ const conns=set.conns.filter(c=>c.model&&c.base&&(c.key||/localhost|127\.0\.0\.1/.test(c.base)));
+ if(!conns.length)throw new Error('Нет подключения к ИИ — добавьте ключ в настройках');
+ let last;
+ for(const c of conns){
+  try{
+   const r=await fetch(c.base.replace(/\/$/,'')+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+c.key},body:JSON.stringify({model:c.model,messages,temperature:.3,max_tokens:maxTokens})});
+   if(!r.ok){const t=await r.text();last=new Error(`${c.label||c.model}: ${r.status} ${t.slice(0,160)}`);continue}
+   const j=await r.json();const txt=j.choices?.[0]?.message?.content;
+   if(!txt){last=new Error(`${c.label||c.model}: пустой ответ`);continue}
+   return txt}
+  catch(e){last=new Error(`${c.label||c.model}: нет ответа (сеть или запрет запросов из браузера)`)}
+ }
+ throw last}
+const parseJson=t=>{const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('ИИ ответил не в формате JSON');return JSON.parse(t.slice(a,b+1))};
+
+let busy=false,again=false,lastSumAt=Date.now(),backoff=0;
+const pendingText=(n=cur)=>n.segs.slice(n.done).map(s=>s.x).join(' ');
+const words=s=>s.split(/\s+/).filter(Boolean).length;
+async function summarize(force){
+ if(busy){if(force)again=true;return}if(Date.now()<backoff)return;
+ const note=cur,n=words(pendingText(note));
+ if(!n)return;if(!force&&n<set.every&&!(n>=25&&Date.now()-lastSumAt>120000))return;
+ // берём не больше ~3 порций за раз, чтобы после сбоя запрос не разрастался
+ const cap=Math.max(set.every*3,360);let upto=note.done,w=0;while(upto<note.segs.length&&w<cap){w+=words(note.segs[upto].x);upto++}
+ const txt=note.segs.slice(note.done,upto).map(s=>s.x).join(' ');
+ busy=true;const m=MODES[note.mode];status('Обновляю конспект…');
+ const ls=note.sections.at(-1);
+ const ctx=`Разделы конспекта: ${note.sections.map(s=>s.title).join(' | ')||'(пока нет)'}\nПоследний раздел «${ls?.title||''}», его последние пункты:\n${(ls?.points||[]).slice(-6).map(p=>'- '+p).join('\n')||'(нет)'}\nУже записано: ${note.terms.map(t=>t.term).join(', ')||'(ничего)'}`;
+ const prompt=`Ты ведёшь живой конспект ${m.name} на языке речи. Речь распознаётся автоматически, в ней бывают ошибки, повторы и слова-паразиты: исправляй по смыслу, ничего не выдумывай.\n\n${ctx}\n\nНОВЫЙ ФРАГМЕНТ РЕЧИ:\n"""${txt}"""\n\nВерни ТОЛЬКО JSON без пояснений:\n{"newSection": название нового раздела, если тема заметно сменилась или разделов ещё нет, иначе null,\n "points": [${m.points}; только из нового фрагмента, без повторов уже записанного; пустой массив, если в фрагменте нет содержания],\n "terms": [{"term":"...","def":"..."}] — ${m.terms}; только новые, иначе пустой массив}`;
+ try{
+  const o=parseJson(await llm([{role:'user',content:prompt}],1200));
+  if(note===cur)commitEdit();
+  if(o.newSection||!note.sections.length)note.sections.push({title:str(o.newSection||'Начало'),points:[]});
+  const pts=(Array.isArray(o.points)?o.points:[]).map(str).filter(Boolean);note.sections.at(-1).points.push(...pts);
+  for(const t of Array.isArray(o.terms)?o.terms:[])if(t&&t.term&&!note.terms.some(x=>x.term.toLowerCase()===str(t.term).toLowerCase()))note.terms.push({term:str(t.term),def:str(t.def)});
+  note.done=upto;lastSumAt=Date.now();save(note);if(note===cur)renderNb();status(recOn?'Слушаю…':'Конспект обновлён');backoff=0;
+  if(upto<note.segs.length&&note===cur&&!recOn)again=true}
+ catch(e){status('Ошибка ИИ: '+e.message);backoff=Date.now()+30000;again=false}
+ busy=false;if(again){again=false;setTimeout(()=>summarize(true),500)}}
+setInterval(()=>{if(recOn)summarize(false)},4000);
+
+$('#bFinal').onclick=async()=>{
+ const cur0=cur;{const cur=cur0;
+ if(!cur.segs.length)return toast('Пока нечего конспектировать');
+ const b=$('#bFinal');b.disabled=true;status('Пишу итоговый конспект…');
+ const m=MODES[cur.mode];
+ const shape=cur.mode==='story'?'## Пересказ (связный текст от третьего лица, абзацами)\n## Кто есть кто\n## Места и даты\n## Дословные фразы рассказчика':cur.mode==='lecture'?'## Тема и главная мысль\n## Основное содержание (подразделы ### по темам, списки)\n## Термины и определения\n## Что выучить к экзамену / вопросы для самопроверки':'## Кратко\n## Обсудили\n## Решения\n## Задачи (кто, что, когда)\n## Открытые вопросы';
+ try{const t=await llm([{role:'user',content:`Составь аккуратный итоговый конспект ${m.name} по полной расшифровке ниже. Расшифровка автоматическая и с ошибками — исправляй по смыслу, не выдумывай. Пиши на языке речи, в Markdown: заголовки ##/###, списки «- », **жирный** для ключевого. Структура:\n${shape}\n\nЖИВЫЕ ЗАМЕТКИ:\n${cur.sections.map(s=>'## '+s.title+'\n'+s.points.map(p=>'- '+p).join('\n')).join('\n')}\n\nПОЛНАЯ РАСШИФРОВКА:\n"""${cur.segs.map(s=>s.x).join(' ')}"""`}],4000);
+  cur.final=t.trim();save(cur);if(cur0===window.curNote())tab('nb');status('Итоговый конспект готов');
+  if(!cur.title){try{const tt=await llm([{role:'user',content:'Придумай название из 2–6 слов для этого конспекта. Ответь только названием, без кавычек.\n\n'+cur.final.slice(0,1500)}],40);cur.title=tt.trim().replace(/^["«]|["»]$/g,'').slice(0,120);save(cur)}catch{}}}
+ catch(e){status('Ошибка ИИ: '+e.message)}
+ b.disabled=false;refreshIf(cur0)}};
+
+/* ---------- распознавание речи ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,recOn=false,lastFinal='',tickT=null,lastTick=0,wake=null,netFails=0;
+if(!SR)$('#warn').innerHTML='<p class="warn">Этот браузер не умеет распознавать речь. Откройте приложение в Chrome (Android, Windows, macOS) или Edge. Здесь можно вставить готовый текст вручную.</p>';
+function addSeg(x){x=x.trim();if(!x)return;const sg={t:cur.dur,x};cur.segs.push(sg);const tr=$('#tr'),part=$('#part');
+ if(cur.segs.length===1||!part)renderTr();else{const stick=tr.scrollHeight-tr.scrollTop-tr.clientHeight<60;const p=document.createElement('p');p.innerHTML=`<time>${fmt(sg.t)}</time>`;p.append(sg.x);tr.insertBefore(p,part);if(stick)tr.scrollTop=tr.scrollHeight}
+ saveSoon()}
+const isAndroid=/Android/i.test(navigator.userAgent);
+function mkRec(){
+ const me=new SR();rec=me;me.lang=set.lang;me.continuous=true;me.interimResults=true;
+ me.onstart=()=>{lastFinal='';status('Слушаю…')};
+ me.onresult=e=>{if(me!==rec)return;let part='';
+  for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i],t=r[0].transcript;
+   if(r.isFinal){let x=t;if(isAndroid&&lastFinal&&t.startsWith(lastFinal))x=t.slice(lastFinal.length);lastFinal=t;addSeg(x);netFails=0}else part+=t}
+  const p=$('#part');if(p)p.textContent=part};
+ me.onerror=e=>{if(me!==rec)return;if(e.error==='not-allowed'||e.error==='service-not-allowed'){stopRec();status('Нет доступа к микрофону — разрешите его в настройках сайта')}
+  else if(e.error==='network'){netFails++;status('Нет связи с сервисом распознавания, пробую снова…')}
+  else if(e.error==='audio-capture'){stopRec();status('Микрофон не найден')}};
+ me.onend=()=>{if(recOn&&me===rec)setTimeout(()=>{if(recOn&&me===rec)try{me.start()}catch{}},Math.min(250*2**netFails,8000))};
+}
+async function startRec(){
+ if(!SR)return toast('В этом браузере нет распознавания речи');
+ mkRec();recOn=true;try{rec.start()}catch{}
+ $('#rec').classList.add('on');$('#rec').setAttribute('aria-pressed','true');$('#recL').textContent='Остановить';
+ lastTick=Date.now();tickT=setInterval(()=>{const n=Date.now();cur.dur+=(n-lastTick)/1000;lastTick=n;$('#timer').textContent=fmt(cur.dur)},500);
+ if(set.wake&&navigator.wakeLock)try{wake=await navigator.wakeLock.request('screen')}catch{}
+ if(!set.conns.some(c=>c.key))toast('Ключ ИИ не задан: будет только расшифровка')}
+function stopRec(){
+ recOn=false;try{rec&&rec.stop()}catch{}clearInterval(tickT);
+ $('#rec').classList.remove('on');$('#rec').setAttribute('aria-pressed','false');$('#recL').textContent='Продолжить запись';
+ try{wake&&wake.release()}catch{}wake=null;status('Запись остановлена');save();const n=cur;setTimeout(()=>{if(n===cur)summarize(true)},800)}
+$('#rec').onclick=()=>recOn?stopRec():startRec();
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState!=='visible'||!recOn)return;try{rec.start()}catch{}if(set.wake&&navigator.wakeLock)try{wake=await navigator.wakeLock.request('screen')}catch{}});
+window.addEventListener('beforeunload',e=>{if(recOn){e.preventDefault();e.returnValue=''}});
+
+$('#bAdd').onclick=()=>{const v=$('#man').value.trim();if(!v)return;
+ const parts=v.length>1500?v.match(/[^.!?…]+[.!?…]*\s*/g)||[v]:[v];let buf='';
+ for(const p of parts){buf+=p;if(buf.length>600){addSeg(buf);buf=''}}addSeg(buf);$('#man').value='';
+ if(!recOn)summarize(true).then(()=>{if(pendingText())setTimeout(()=>summarize(true),500)})};
+
+/* ---------- экспорт ---------- */
+const toMd=()=>{const m=cur.mode;let s=`# ${cur.title||'Конспект'}\n\n_${new Date(cur.created).toLocaleString('ru-RU')} · ${fmt(cur.dur)}_\n\n`;
+ if(cur.final)s+=cur.final+'\n\n---\n\n## Живые заметки\n\n';
+ s+=cur.sections.map(x=>`### ${x.title}\n`+x.points.map(p=>'- '+p).join('\n')).join('\n\n');
+ if(cur.terms.length)s+=`\n\n### ${m==='lecture'?'Термины':m==='story'?'Люди и места':'Упомянуто'}\n`+cur.terms.map(t=>`- **${t.term}** — ${t.def}`).join('\n');
+ return s+'\n\n---\n\n## Расшифровка\n\n'+cur.segs.map(x=>`[${fmt(x.t)}] ${x.x}`).join('\n')+'\n'};
+const dl=(name,text,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+const fname=()=>(cur.title||'Конспект '+new Date(cur.created).toLocaleDateString('ru-RU')).replace(/[\\/:*?"<>|]/g,'_');
+$('#bMd').onclick=()=>dl(fname()+'.md',toMd(),'text/markdown');
+$('#bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(toMd());toast('Скопировано')}catch{toast('Не удалось скопировать')}};
+
+/* ---------- записи ---------- */
+const loadNote=n=>{if(recOn)stopRec();clearTimeout(saveT);cur=norm(n);renderAll();localStorage.setItem('k_last',cur.id)};
+const refreshIf=n=>{if(n===cur)renderAll()};window.curNote=()=>cur;
+const renderList=async()=>{const a=(await store.all()).sort((x,y)=>y.updated-x.updated);
+ $('#list').innerHTML=a.map(n=>`<button class="item" data-id="${esc(n.id)}"${n.id===cur.id?' aria-current="true" style="border-color:var(--blue)"':''}>${esc(n.title||'Без названия')}<small>${new Date(n.created).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})} · ${fmt(n.dur||0)} · ${{lecture:'лекция',story:'история',meeting:'разговор'}[n.mode]||''}</small></button>`).join('')||'<p class="note">Пока нет записей.</p>';
+ $('#list').querySelectorAll('.item').forEach(b=>b.onclick=()=>{const n=a.find(x=>x.id===b.dataset.id);if(n)loadNote(n);$('#dNotes').close()})};
+$('#bNotes').onclick=async()=>{await save();await renderList();$('#dNotes').showModal()};
+$('#cNotes').onclick=()=>$('#dNotes').close();
+$('#bNew').onclick=async()=>{await save();const m=cur.mode;loadNote({...blank(),mode:m});$('#dNotes').close()};
+$('#bDel').onclick=async()=>{if(!await ask(`Удалить запись «${cur.title||'Без названия'}» насовсем? Отменить будет нельзя.`))return;if(recOn)stopRec();clearTimeout(saveT);await new Promise(r=>setTimeout(r,50));await store.del(cur.id);const a=(await store.all()).sort((x,y)=>y.updated-x.updated);loadNote(a[0]||blank());renderList()};
+$('#bExp').onclick=async()=>dl('konspekt-backup-'+new Date().toLocaleDateString('ru-RU')+'.json',JSON.stringify(await store.all()),'application/json');
+$('#fImp').onchange=async e=>{try{const a=JSON.parse(await e.target.files[0].text());let k=0;if(!Array.isArray(a))throw 0;for(const n of a)if(n&&n.id&&Array.isArray(n.segs)&&String(n.id)!==cur.id){await store.put(norm(n));k++}toast('Восстановлено записей: '+k);renderList()}catch{toast('Файл не похож на резервную копию')}e.target.value=''};
+
+/* ---------- окно настроек ---------- */
+const connHtml=(c,i)=>`<div class="conn" data-i="${i}">
+ <label>Сервис<select data-f="preset">${Object.entries(PRESETS).map(([k,p])=>`<option value="${k}"${c.preset===k?' selected':''}>${p.name}</option>`).join('')}</select></label>
+ <label>Подпись<input data-f="label" value="${esc(c.label)}" placeholder="например, OpenRouter #1"></label>
+ <label class="full">Ключ API<input data-f="key" type="password" autocomplete="off" value="${esc(c.key)}"></label>
+ <label>Модель<input data-f="model" list="ml${i}" value="${esc(c.model)}"><datalist id="ml${i}"></datalist></label>
+ <label>Адрес API<input data-f="base" value="${esc(c.base)}"></label>
+ <div class="row full"><button type="button" data-a="models">Список моделей</button><button type="button" data-a="test">Проверить</button><button type="button" data-a="up">Выше</button><button type="button" data-a="rm" style="color:var(--red)">Убрать</button><span class="note" data-f="msg"></span></div></div>`;
+let draft=[];
+const readDraft=()=>document.querySelectorAll('.conn').forEach(el=>{const c=draft[+el.dataset.i];el.querySelectorAll('[data-f]').forEach(f=>{if(f.tagName!=='SPAN')c[f.dataset.f]=f.value.trim()})});
+const renderConns=()=>{$('#conns').innerHTML=draft.map(connHtml).join('')||'<p class="note">Нет подключений.</p>'};
+$('#conns').addEventListener('change',e=>{if(e.target.dataset.f==='preset'){readDraft();const el=e.target.closest('.conn'),c=draft[+el.dataset.i],p=PRESETS[c.preset];c.base=p.base;c.model=p.model;renderConns()}});
+$('#conns').addEventListener('click',async e=>{const a=e.target.dataset.a;if(!a)return;readDraft();const el=e.target.closest('.conn'),i=+el.dataset.i,c=draft[i],msg=el.querySelector('[data-f=msg]');
+ if(a==='rm'){draft.splice(i,1);return renderConns()}
+ if(a==='up'){if(i>0)[draft[i-1],draft[i]]=[draft[i],draft[i-1]];return renderConns()}
+ if(a==='models'){msg.textContent='Загружаю…';try{const r=await fetch(c.base.replace(/\/$/,'')+'/models',{headers:c.key?{Authorization:'Bearer '+c.key}:{}});const j=await r.json();const ids=(j.data||[]).map(m=>m.id).sort();
+  el.querySelector('datalist').innerHTML=ids.map(x=>`<option value="${esc(x)}">`).join('');msg.textContent=`Моделей: ${ids.length}. Начните вводить название в поле «Модель».`}catch{msg.textContent='Не удалось получить список'}}
+ if(a==='test'){msg.textContent='Проверяю…';const keep=set.conns;set.conns=[c];try{const t=await llm([{role:'user',content:'Ответь одним словом: работает'}],20);msg.textContent='Работает: '+t.trim().slice(0,40)}catch(err){msg.textContent=err.message.slice(0,200)}set.conns=keep}});
+$('#cancelSet').onclick=()=>$('#dSet').close();
+$('#addConn').onclick=()=>{readDraft();const p=PRESETS.openrouter;draft.push({preset:'openrouter',label:'',key:'',model:p.model,base:p.base});renderConns()};
+$('#bSet').onclick=()=>{draft=structuredClone(set.conns);if(!draft.length)$('#addConn').onclick();renderConns();$('#sLang').value=set.lang;$('#sEvery').value=set.every;$('#sWake').checked=set.wake;$('#dSet').showModal()};
+$('#saveSet').onclick=()=>{readDraft();set.conns=draft.filter(c=>c.key||/localhost|127\.0\.0\.1/.test(c.base));set.lang=$('#sLang').value;set.every=Math.max(40,+$('#sEvery').value||120);set.wake=$('#sWake').checked;saveSet();renderAll();toast('Настройки сохранены')};
+
+/* ---------- старт ---------- */
+(async()=>{await openDb();const last=localStorage.getItem('k_last');const a=await store.all();const n=a.find(x=>x.id===last);if(n)cur=norm(n);renderAll();
+ if(!set.conns.length)status('Начните с «Настройки»: добавьте ключ ИИ')})();
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
