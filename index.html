@@ -522,11 +522,41 @@ function cuts(pcm){
   res.push([s,best|0]);s=best|0}
  return res}
 const LANGS={'ru-RU':'русский','uk-UA':'украинский','be-BY':'белорусский','en-US':'английский','de-DE':'немецкий'};
+/* расшифровка файла распознаванием браузера: файл тихо проигрывается и подаётся в SpeechRecognition вместо микрофона (Chrome/Edge 135+) */
+let sfOk=null;
+function speechFileOk(){if(sfOk!==null)return sfOk;sfOk=false;
+ const m=navigator.userAgent.match(/Chrom(?:e|ium)\/(\d+)/);if(!SR||!m||+m[1]<135||isAndroid)return false;
+ const r=new SR();try{r.start(1)}catch(e){return sfOk=e instanceof TypeError}
+ try{r.abort()}catch{}return false}
+function speechPcm(pcm,off,total,note,signal,label){return new Promise(async(res,rej)=>{
+ let ctx,src,track,r=null,done=false,fails=0,segT=null,iv;const dur=pcm.length/RATE;
+ const now=()=>off+Math.min(dur,ctx?ctx.currentTime:0);
+ const fin=err=>{if(done)return;done=true;clearInterval(iv);try{src.onended=null;src.stop()}catch{}try{r&&r.abort()}catch{}try{track.stop()}catch{}try{ctx.close()}catch{}
+  if(note===cur){const p=$('#part');if(p)p.textContent=''}err?rej(err):res()};
+ if(signal.aborted)return rej(new DOMException('','AbortError'));
+ signal.addEventListener('abort',()=>fin(new DOMException('','AbortError')),{once:true});
+ try{ctx=new AudioContext({sampleRate:RATE});await ctx.suspend();
+  const buf=ctx.createBuffer(1,pcm.length,RATE);buf.copyToChannel(pcm,0);
+  src=ctx.createBufferSource();src.buffer=buf;const dst=ctx.createMediaStreamDestination();src.connect(dst);track=dst.stream.getAudioTracks()[0];src.start()}
+ catch(e){return fin(new Error('не получилось подготовить звук: '+e.message))}
+ let ending=false;
+ const mk=()=>{if(done)return;r=new SR();r.lang=set.lang;r.continuous=true;r.interimResults=true;
+  r.onresult=e=>{fails=0;let part='';for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];if(segT==null)segT=Math.max(off,now()-2);
+    if(x.isFinal){addSeg(x[0].transcript,note,segT);segT=null}else part+=x[0].transcript}
+   if(note===cur){const p=$('#part');if(p)p.textContent=part}};
+  r.onerror=e=>{if(e.error==='network')fails++;else if(/not-allowed|audio-capture|bad-grammar|language/.test(e.error))fin(new Error('браузер не смог распознать звук файла ('+e.error+')'))};
+  r.onend=()=>{if(done)return;if(ending)return fin();ctx.suspend().catch(()=>{});
+   if(fails>6)return fin(new Error('нет связи с сервисом распознавания речи. Нужен интернет и обычный Chrome или Edge: в некоторых браузерах на основе Chromium распознавание не работает'));setTimeout(mk,Math.min(300*2**fails,8000))};
+  try{r.start(track);ctx.resume().catch(()=>{})}catch(e){fin(new Error('браузер не умеет распознавать звук из файла'))}};
+ src.onended=()=>{ending=true;setTimeout(()=>{try{r.stop()}catch{}setTimeout(()=>fin(),4000)},1500)};
+ iv=setInterval(()=>{const t=now();setJob(`${label}: ${fmt(t)} из ${fmt(total)}`,t/total);if(t>note.dur){note.dur=t;if(note===cur)$('#timer').textContent=fmt(t)}},500);
+ mk()})}
 const setJob=(t,v)=>{$('#job').hidden=!t;$('#jobT').textContent=t||'';if(v!=null)$('#jobP').value=v};
 async function transcribeFile(file){
  if(recOn)return toast('Сначала остановите запись с микрофона');
  if(job)return toast('Уже идёт расшифровка другого файла');
- if(!set.conns.some(audioOk))return toast('Ни у одного ключа нет модели для аудио. Подойдут, например, ключи Google Gemini, OpenRouter, OpenAI или Groq');
+ let viaSpeech=!set.conns.some(audioOk);
+ if(viaSpeech&&!speechFileOk())return toast('Ни у одного ключа нет модели, которая слышит звук, а этот браузер не умеет распознавать речь из файла. Откройте приложение в свежем Chrome или Edge на компьютере, либо добавьте ключ Google Gemini, OpenAI или Groq');
  const ext=(file.name.split('.').pop()||'').toLowerCase(),base=file.name.replace(/\.[^.]+$/,'');
  if(cur.segs.length){await save();loadNote({...blank(),mode:cur.mode,title:base})}
  else if(!cur.title){cur.title=base;renderAll()}
@@ -538,12 +568,18 @@ async function transcribeFile(file){
   const pcm=ext==='aup3'?await decodeAup3(file,t=>setJob(t)):await decodeAudio(file);stop();
   const dur=pcm.length/RATE;if(dur<1)throw new Error('В файле нет звука');
   const parts=cuts(pcm);
+  const bySpeech=async(a,why)=>{setJob('Распознаю речь браузером…',a/pcm.length);if(why)toast(why);
+   await speechPcm(pcm.subarray(a),a/RATE,dur,note,ctl.signal,`Распознаю «${file.name}» браузером (в реальном времени)`)};
+  if(viaSpeech){await bySpeech(0);parts.length=0}
   const prompt=`Дословно расшифруй речь на этой аудиозаписи (основной язык: ${LANGS[set.lang]||'русский'}). Пиши только сам текст речи, с пунктуацией, разбивая на абзацы по смыслу. Без пояснений, таймкодов, пометок о шуме и имён говорящих. Если речи нет — ответь пустой строкой.`;
   for(const [i,[a,b]] of parts.entries()){
    setJob(`Расшифровка «${file.name}»: фрагмент ${i+1} из ${parts.length} (${fmt(a/RATE)} из ${fmt(dur)})`,i/parts.length);
    let txt='',tries=0;
    while(true){try{txt=await llmAudio(pcm.subarray(a,b),prompt,ctl.signal);break}
-    catch(e){if(e.name==='AbortError')throw e;if(++tries>=3)throw e;setJob(`Повтор фрагмента ${i+1} через 20 с: ${e.message}`);await sleep(20000);stop()}}
+    catch(e){if(e.name==='AbortError')throw e;
+     if(++tries>=3||['key','pay','model','region','policy'].includes(errKind(e))){if(!speechFileOk())throw e;txt=null;await bySpeech(a,'Модель не смогла расшифровать файл ('+e.message+'). Дальше распознаю браузером в реальном времени.');break}
+     setJob(`Повтор фрагмента ${i+1} через 20 с: ${e.message}`);await sleep(20000);stop()}}
+   if(txt===null)break;
    const paras=txt.replace(/```\w*/g,'').split(/\n+/).map(x=>x.trim()).filter(Boolean);
    const totalLen=paras.reduce((s,x)=>s+x.length,0)||1;let acc=0;
    for(const p of paras){addSeg(p,note,a/RATE+(b-a)/RATE*acc/totalLen);acc+=p.length}
