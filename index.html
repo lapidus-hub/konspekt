@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Живой конспект</title>
 <meta name="theme-color" content="#1f3fa8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -17,13 +17,13 @@
    PICTURE: сама страница тетради, растущая во время записи
    COLOUR+TYPE: чернильно-синий, белая бумага, красные поля как акцент; Golos Text + Caveat для заголовков разделов
    LAYOUT: панель записи сверху, тетрадь слева, стенограмма справа; на телефоне — вкладки */
-:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#0e1220);--paper:light-dark(#fff,#161b2c);--grid:light-dark(#dfe6f3,#222a42);--ink:light-dark(#18213a,#e4e8f4);--soft:light-dark(#5b6580,#9aa3bd);--blue:light-dark(#1f3fa8,#8ea6ff);--red:light-dark(#d8403a,#ff7a70);--line:light-dark(#d5dbe8,#2a3250);--chip:light-dark(#e3e9f8,#222b48)}
+:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#0e1220);--paper:light-dark(#fff,#161b2c);--grid:light-dark(#dfe6f3,#222a42);--ink:light-dark(#18213a,#e4e8f4);--soft:light-dark(#5b6580,#9aa3bd);--blue:light-dark(#1f3fa8,#8ea6ff);--btn:light-dark(#1f3fa8,#3d5bd8);--red:light-dark(#d8403a,#ff7a70);--line:light-dark(#d5dbe8,#2a3250);--chip:light-dark(#e3e9f8,#222b48);--hover:light-dark(#eef2fd,#202842)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Golos Text",system-ui,sans-serif;overflow-x:clip;min-height:100dvh}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:1px solid var(--line);background:var(--paper);border-radius:10px;min-height:44px;padding:0 14px}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[contenteditable]:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[contenteditable]:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 button:disabled{opacity:.5;cursor:default}
 input,select,textarea{font-size:16px;border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:10px 12px;width:100%}
 header{display:flex;gap:10px;align-items:center;padding:10px max(3vw,12px);background:light-dark(#1f3fa8,#1c2a66);color:#fff;flex-wrap:wrap}
@@ -33,7 +33,7 @@ header button{background:transparent;color:#fff;border-color:#ffffff55}
 .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:14px max(3vw,12px);background:var(--paper);border-bottom:1px solid var(--line)}
 .modes{display:flex;gap:6px;flex-wrap:wrap}
 .modes button{background:var(--chip);border-color:transparent}
-.modes button[aria-pressed=true]{background:light-dark(#1f3fa8,#3d5bd8);color:#fff}
+.modes button[aria-pressed=true]{background:var(--btn);color:#fff}
 #rec{background:#d23a34;color:#fff;border:0;font-weight:700;min-width:150px;display:flex;gap:10px;align-items:center;justify-content:center}
 #rec .dot{width:12px;height:12px;border-radius:50%;background:#fff}
 #rec.on .dot{animation:p 1.2s infinite}
@@ -42,6 +42,10 @@ header button{background:transparent;color:#fff;border-color:#ffffff55}
 #timer{font-variant-numeric:tabular-nums;white-space:nowrap}
 #status{color:var(--soft);font-size:14px;flex:1 1 220px}
 .grow{flex:1}
+.job{margin:12px max(3vw,12px) 0;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.job[hidden]{display:none}
+.job .txt{flex:1 1 220px;font-size:15px}
+.job progress{flex:1 1 160px;height:10px;accent-color:var(--btn)}
 main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;padding:16px max(3vw,12px);max-width:1400px;margin:auto}
 .tabs{display:none}
 .nb{background:var(--paper);border-radius:6px;box-shadow:0 1px 0 var(--line),0 10px 30px -18px #0003;padding:22px 22px 40px 64px;position:relative;min-height:60vh;
@@ -63,28 +67,47 @@ main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;p
 .manual{display:flex;gap:8px}.manual textarea{min-height:44px;height:44px;resize:vertical}
 .note{font-size:14px;color:var(--soft)}
 .warn{background:light-dark(#fff1ef,#3a1b1b);border:1px solid var(--red);border-radius:10px;padding:10px 14px;margin:0 max(3vw,12px);margin-top:12px;font-size:15px}
-dialog{border:0;border-radius:14px;padding:0;max-width:min(640px,94vw);width:100%;background:var(--paper);color:var(--ink);box-shadow:0 30px 80px -20px #0008}
+body.drag::after{content:"Отпустите файл, чтобы расшифровать его";position:fixed;inset:12px;border:3px dashed var(--btn);border-radius:16px;background:light-dark(#ffffffd9,#0e1220d9);display:grid;place-items:center;font-size:22px;font-weight:700;color:var(--blue);z-index:8}
+dialog{border:0;border-radius:14px;padding:0;max-width:min(680px,94vw);width:100%;background:var(--paper);color:var(--ink);box-shadow:0 30px 80px -20px #0008}
 dialog::backdrop{background:#0008}
 .dlg{padding:18px 20px;display:flex;flex-direction:column;gap:12px;max-height:88dvh;overflow:auto}
 .dlg h3{margin:0;font-size:22px}
-.conn{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.conn{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .conn .full{grid-column:1/-1}
+.conn .head{display:flex;gap:8px;align-items:center;font-weight:700}
+.badge{font-size:13px;font-weight:500;background:var(--chip);color:var(--blue);border-radius:999px;padding:2px 10px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-label{font-size:14px;color:var(--soft);display:grid;gap:4px}
+label,.lbl{font-size:14px;color:var(--soft);display:grid;gap:4px}
+.field{display:grid;gap:4px;align-content:start}
+details.more summary{cursor:pointer;color:var(--soft);font-size:14px;padding:4px 0}
+details.more .in{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding-top:8px}
+.mpb{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;font-size:15px}
+.mpb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mpb::after{content:"";width:8px;height:8px;border-right:2px solid var(--soft);border-bottom:2px solid var(--soft);transform:rotate(45deg) translateY(-3px);flex:none}
+.mpp{margin-top:6px;border:1px solid var(--line);border-radius:10px;background:var(--paper);box-shadow:0 12px 30px -16px #0006;overflow:hidden}
+.mpp input{border:0;border-bottom:1px solid var(--line);border-radius:0}
+.mpl{max-height:280px;overflow:auto;padding:4px}
+.mpi{display:flex;width:100%;justify-content:space-between;gap:8px;align-items:center;border:0;background:transparent;text-align:left;min-height:40px;padding:6px 10px;border-radius:8px;font-size:15px}
+.mpi:hover,.mpi:focus-visible{background:var(--hover)}
+.mpi[aria-selected=true]{background:var(--chip);font-weight:700}
+.mpi small{color:var(--blue);font-size:12px;white-space:nowrap}
+.mpi span{overflow-wrap:anywhere}
+.mpe{padding:12px;color:var(--soft);font-size:14px}
 .list button.item{display:block;width:100%;text-align:left;padding:10px 12px;height:auto;margin-bottom:6px}
 .item small{color:var(--soft);display:block}
-.pri{background:light-dark(#1f3fa8,#3d5bd8);color:#fff;border:0}
+.pri{background:var(--btn);color:#fff;border:0}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:15px;max-width:92vw;z-index:9}
 @media(max-width:860px){
  main{grid-template-columns:minmax(0,1fr);padding-top:8px}
  .tabs{display:flex;gap:6px;padding:10px max(3vw,12px) 0}
- .tabs button{flex:1}.tabs button[aria-selected=true]{background:light-dark(#1f3fa8,#3d5bd8);color:#fff}
+ .tabs button{flex:1}.tabs button[aria-selected=true]{background:var(--btn);color:#fff}
  main[data-tab=nb] .side,main[data-tab=tr] .nb{display:none}
  .nb{padding-left:46px}.nb::before{left:30px}
  .tr{max-height:none}
  header{flex-wrap:nowrap;gap:6px}#title{flex:1 1 0;font-size:18px}header button{padding:0 10px}
  .bar{gap:8px;padding-block:10px}#rec{flex:1 1 auto}#status{order:9;flex-basis:100%;font-size:13px}
- #bFinal,#bCopy,#bMd{min-height:40px;padding:0 10px;font-size:14px}.modes button{min-height:40px;padding:0 12px}
+ #bFinal,#bCopy,#bMd,#bFile{min-height:40px;padding:0 10px;font-size:14px}.modes button{min-height:40px;padding:0 12px}
+ .conn,details.more .in{grid-template-columns:minmax(0,1fr)}
 }
 </style>
 </head>
@@ -101,10 +124,13 @@ label{font-size:14px;color:var(--soft);display:grid;gap:4px}
   <button data-m="lecture">Лекция</button><button data-m="story">История</button><button data-m="meeting">Разговор</button>
  </div>
  <span id="status">Готово к записи</span>
+ <button id="bFile">Аудиофайл</button>
  <button id="bFinal">Итоговый конспект</button>
  <button id="bCopy">Копировать</button>
  <button id="bMd">Скачать .md</button>
+ <input type="file" id="fAudio" accept="audio/*,video/mp4,video/webm,.m4a,.aup3,.mp3,.wav,.ogg,.oga,.opus,.flac,.aac,.webm,.mp4,.3gp,.amr" hidden>
 </div>
+<div class="job" id="job" hidden><span class="txt" id="jobT"></span><progress id="jobP" max="1" value="0"></progress><button id="jobX">Отменить</button></div>
 <div id="warn"></div>
 <div class="tabs" role="tablist"><button id="tNb" role="tab" aria-selected="true">Конспект</button><button id="tTr" role="tab" aria-selected="false">Стенограмма</button></div>
 <main id="main" data-tab="nb">
@@ -112,15 +138,15 @@ label{font-size:14px;color:var(--soft);display:grid;gap:4px}
  <section class="side">
   <div class="tr" id="tr"></div>
   <div class="manual"><textarea id="man" placeholder="Дописать текст вручную или вставить готовую расшифровку"></textarea><button id="bAdd">Добавить</button></div>
-  <p class="note">Конспект обновляется каждые ~<span id="nEvery">120</span> слов речи. Пункты и заголовки можно править прямо в тетради.</p>
+  <p class="note">Конспект обновляется каждые ~<span id="nEvery">120</span> слов речи. Пункты и заголовки можно править прямо в тетради. Аудиофайл можно перетащить на страницу.</p>
  </section>
 </main>
 
 <dialog id="dSet"><form class="dlg" method="dialog" id="fSet">
  <h3>Настройки</h3>
- <p class="note">Подключения к ИИ пробуются по порядку: если ключ упёрся в лимит или не ответил, приложение берёт следующий. Ключи хранятся только в этом браузере.</p>
+ <p class="note">Вставьте ключ — сервис определится сам, а модель подберётся автоматически. Ключи пробуются по порядку: если один упёрся в лимит, берётся следующий. Ключи хранятся только в этом браузере.</p>
  <div id="conns"></div>
- <div class="row"><button type="button" id="addConn">Добавить подключение</button></div>
+ <div class="row"><button type="button" id="addConn">Добавить ключ</button></div>
  <label>Язык речи<select id="sLang"><option value="ru-RU">Русский</option><option value="uk-UA">Українська</option><option value="be-BY">Беларуская</option><option value="en-US">English</option><option value="de-DE">Deutsch</option></select></label>
  <label>Обновлять конспект каждые N слов<input id="sEvery" type="number" min="40" max="600" step="10"></label>
  <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input id="sWake" type="checkbox" style="width:auto"> Не гасить экран во время записи</label>
@@ -140,9 +166,12 @@ label{font-size:14px;color:var(--soft);display:grid;gap:4px}
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const str=v=>typeof v==='string'?v:v==null?'':String(v);
 const fmt=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
-const toast=t=>{const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),3500)};
+const toast=t=>{const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),4000)};
 const ask=t=>new Promise(r=>{const d=$('#dAsk');$('#askT').textContent=t;d.returnValue='';d.showModal();d.onclose=()=>r(d.returnValue==='yes')});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const isLocal=b=>/localhost|127\.0\.0\.1/.test(b||'');
 
 /* ---------- хранилище (IndexedDB, запасной вариант localStorage) ---------- */
 let idb=null;
@@ -154,13 +183,27 @@ const store={
  del:async id=>{if(idb)return tx('readwrite',s=>s.delete(id));localStorage.setItem('k_notes',JSON.stringify((await store.all()).filter(x=>x.id!==id)))}
 };
 
-/* ---------- настройки ---------- */
+/* ---------- провайдеры и подбор модели ---------- */
 const PRESETS={
- openrouter:{name:'OpenRouter',base:'https://openrouter.ai/api/v1',model:'google/gemini-2.5-flash'},
- google:{name:'Google Gemini',base:'https://generativelanguage.googleapis.com/v1beta/openai',model:'gemini-2.5-flash'},
- nvidia:{name:'NVIDIA NIM',base:'https://integrate.api.nvidia.com/v1',model:'meta/llama-3.3-70b-instruct'},
- custom:{name:'Другой (OpenAI-совместимый)',base:'http://localhost:11434/v1',model:''}
+ google:{name:'Google Gemini',base:'https://generativelanguage.googleapis.com/v1beta/openai',audio:true},
+ openrouter:{name:'OpenRouter',base:'https://openrouter.ai/api/v1',audio:true},
+ nvidia:{name:'NVIDIA NIM',base:'https://integrate.api.nvidia.com/v1',audio:false},
+ custom:{name:'Другой (OpenAI-совместимый)',base:'http://localhost:11434/v1',audio:true}
 };
+const detect=k=>/^sk-or-/.test(k)?'openrouter':/^nvapi-/.test(k)?'nvidia':/^AIza/.test(k)?'google':null;
+const ver=s=>{const m=s.match(/(\d+(?:\.\d+)?)/);return m?parseFloat(m[1]):0};
+const NV_PREF=['meta/llama-3.3-70b-instruct','meta/llama-4-maverick','meta/llama-4-scout','qwen/qwen3','qwen/qwen2.5-72b-instruct','deepseek-ai/deepseek-v3','mistralai/mistral-large','mistralai/mistral-medium','nvidia/llama-3.3-nemotron-super','nvidia/llama-3.1-nemotron-70b-instruct','google/gemma-3-27b-it','meta/llama-3.1-70b-instruct','mistralai/mixtral-8x22b-instruct'];
+const BAD=/embed|rerank|guard|safety|reward|retriev|parse|ocr|vision|vila|clip|cosmos|asr|tts|whisper|riva|fuyu|kosmos|paligemma|deplot|neva|grounding|starcoder|codegemma|codellama|coder|image|imagen|veo|video|moderation|aqa|learnlm|robot|computer-use|live|-base$|bge|e5-|nemoretriever|detector|segment|translate|calibration/i;
+function rank(prov,ids,audio,audioIds){
+ let list=(audio&&audioIds&&audioIds.length?audioIds:ids).filter(s=>!BAD.test(s));
+ let score=()=>0;
+ const gem=s=>ver(s.replace(/^.*gemini-/,''))*10+(/flash/.test(s)?5:0)-(/lite/.test(s)?2:0)+(/pro/.test(s)?1:0)-(/preview|exp/.test(s)?4:0)-(/latest/.test(s)?1:0)-(/thinking|audio|tts/.test(s)?6:0);
+ if(prov==='google'){list=list.filter(s=>/gemini/.test(s));score=gem}
+ else if(prov==='openrouter'){score=s=>(/^google\/gemini/.test(s)?60+gem(s):/^deepseek\/deepseek-chat/.test(s)?40:/^openai\/gpt-[\d.o]+-mini/.test(s)?35:/^meta-llama\/llama-3\.3-70b/.test(s)?30:0)-(/:free$/.test(s)?3:0);
+  if(audio&&!(audioIds&&audioIds.length))list=list.filter(s=>/^google\/gemini/.test(s))}
+ else if(prov==='nvidia'){score=s=>{const i=NV_PREF.findIndex(p=>s.startsWith(p));return i>=0?100-i:(/instruct|chat|-it$/.test(s)?1:-5)-(/r1|reason|think/.test(s)?3:0)}}
+ return list.sort((a,b)=>score(b)-score(a))}
+
 const defSet={conns:[],lang:'ru-RU',every:120,wake:true};
 let set;try{set={...defSet,...JSON.parse(localStorage.getItem('k_set')||'{}')}}catch{set={...defSet}}
 const saveSet=()=>{try{localStorage.setItem('k_set',JSON.stringify(set))}catch{}};
@@ -172,7 +215,6 @@ const MODES={
  meeting:{name:'разговора или встречи',points:'ключевые мысли, решения, договорённости, задачи с ответственными и сроками, открытые вопросы',terms:'упомянутые люди, проекты и понятия'}
 };
 const blank=()=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:'',mode:'lecture',created:Date.now(),updated:Date.now(),dur:0,segs:[],done:0,sections:[],terms:[],final:''});
-const str=v=>typeof v==='string'?v:v==null?'':String(v);
 const norm=n=>{const b=blank();n=n&&typeof n==='object'?n:{};return{...b,id:str(n.id)||b.id,title:str(n.title),mode:MODES[n.mode]?n.mode:'lecture',created:+n.created||b.created,updated:+n.updated||b.updated,dur:+n.dur||0,
  segs:(Array.isArray(n.segs)?n.segs:[]).filter(x=>x&&typeof x==='object').map(x=>({t:+x.t||0,x:str(x.x)})),done:Math.max(0,+n.done||0),
  sections:(Array.isArray(n.sections)?n.sections:[]).filter(x=>x&&typeof x==='object').map(x=>({title:str(x.title),points:(Array.isArray(x.points)?x.points:[]).map(str)})),
@@ -194,7 +236,7 @@ const renderNb=()=>{commitEdit();
  const fin=cur.final?`<div class="final">${renderMd(cur.final)}</div>`:'';
  const secs=cur.sections.map((s,i)=>`<h2 contenteditable data-s="${i}">${esc(s.title)}</h2><ul>${s.points.map((p,j)=>`<li contenteditable data-s="${i}" data-p="${j}">${esc(p)}</li>`).join('')}</ul>`).join('');
  const terms=cur.terms.length?`<dl class="terms"><h2>${cur.mode==='lecture'?'Термины':cur.mode==='story'?'Люди и места':'Упомянуто'}</h2>${cur.terms.map(t=>`<dt>${esc(t.term)}</dt><dd>${esc(t.def)}</dd>`).join('')}</dl>`:'';
- $('#nb').innerHTML=fin+secs+terms||'<p class="empty">Нажмите «Начать запись» — здесь появится конспект. Сначала укажите ключ ИИ в настройках.</p>'};
+ $('#nb').innerHTML=fin+secs+terms||'<p class="empty">Нажмите «Начать запись» или загрузите аудиофайл — здесь появится конспект. Сначала добавьте ключ ИИ в настройках.</p>'};
 const renderTr=()=>{const tr=$('#tr');const stick=tr.scrollHeight-tr.scrollTop-tr.clientHeight<60;
  tr.innerHTML=(cur.segs.map(s=>`<p><time>${fmt(s.t)}</time>${esc(s.x)}</p>`).join('')||'<p class="note">Здесь будет дословная расшифровка.</p>')+`<p class="part" id="part"></p>`;
  if(stick)tr.scrollTop=tr.scrollHeight};
@@ -209,20 +251,28 @@ $('#tNb').onclick=()=>tab('nb');$('#tTr').onclick=()=>tab('tr');
 const status=t=>$('#status').textContent=t;
 
 /* ---------- ИИ ---------- */
+const usable=c=>c.model&&c.base&&(c.key||isLocal(c.base));
+const audioOk=c=>c.amodel&&c.base&&(c.key||isLocal(c.base))&&PRESETS[c.preset]?.audio;
+const nameOf=c=>c.label||PRESETS[c.preset]?.name||c.model;
+async function callOne(c,model,messages,maxTokens,signal,allowEmpty){
+ let r;
+ try{r=await fetch(c.base.replace(/\/$/,'')+'/chat/completions',{method:'POST',signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+c.key},body:JSON.stringify({model,messages,temperature:.2,max_tokens:maxTokens})})}
+ catch(e){if(e.name==='AbortError')throw e;throw new Error(`${nameOf(c)}: нет ответа (нет сети или сервис не принимает запросы из браузера)`)}
+ if(!r.ok){const t=(await r.text()).slice(0,200);throw new Error(r.status===404?`${nameOf(c)}: модель «${model}» не найдена — нажмите «Подобрать автоматически» в настройках`:r.status===401||r.status===403?`${nameOf(c)}: ключ не подошёл (${r.status})`:r.status===429?`${nameOf(c)}: лимит запросов исчерпан`:r.status===402?`${nameOf(c)}: на счёте нет средств`:`${nameOf(c)}: ошибка ${r.status} ${t}`)}
+ const j=await r.json();let txt=j.choices?.[0]?.message?.content;
+ if(Array.isArray(txt))txt=txt.map(p=>p.text||'').join('');
+ txt=str(txt).replace(/<think>[\s\S]*?<\/think>/g,'').trim();
+ if(!txt&&!allowEmpty)throw new Error(`${nameOf(c)}: пустой ответ`);
+ return txt}
 async function llm(messages,maxTokens){
- const conns=set.conns.filter(c=>c.model&&c.base&&(c.key||/localhost|127\.0\.0\.1/.test(c.base)));
+ const conns=set.conns.filter(usable);
  if(!conns.length)throw new Error('Нет подключения к ИИ — добавьте ключ в настройках');
- let last;
- for(const c of conns){
-  try{
-   const r=await fetch(c.base.replace(/\/$/,'')+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+c.key},body:JSON.stringify({model:c.model,messages,temperature:.3,max_tokens:maxTokens})});
-   if(!r.ok){const t=await r.text();last=new Error(`${c.label||c.model}: ${r.status} ${t.slice(0,160)}`);continue}
-   const j=await r.json();const txt=j.choices?.[0]?.message?.content;
-   if(!txt){last=new Error(`${c.label||c.model}: пустой ответ`);continue}
-   return txt}
-  catch(e){last=new Error(`${c.label||c.model}: нет ответа (сеть или запрет запросов из браузера)`)}
- }
- throw last}
+ let last;for(const c of conns){try{return await callOne(c,c.model,messages,maxTokens)}catch(e){last=e}}throw last}
+async function llmAudio(b64,prompt,signal){
+ const conns=set.conns.filter(audioOk);
+ if(!conns.length)throw new Error('Для расшифровки файлов нужен ключ Google Gemini или OpenRouter — добавьте его в настройках');
+ const msg=[{role:'user',content:[{type:'text',text:prompt},{type:'input_audio',input_audio:{data:b64,format:'wav'}}]}];
+ let last;for(const c of conns){try{return await callOne(c,c.amodel,msg,8192,signal,true)}catch(e){if(e.name==='AbortError')throw e;last=e}}throw last}
 const parseJson=t=>{const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('ИИ ответил не в формате JSON');return JSON.parse(t.slice(a,b+1))};
 
 let busy=false,again=false,lastSumAt=Date.now(),backoff=0;
@@ -232,45 +282,45 @@ async function summarize(force){
  if(busy){if(force)again=true;return}if(Date.now()<backoff)return;
  const note=cur,n=words(pendingText(note));
  if(!n)return;if(!force&&n<set.every&&!(n>=25&&Date.now()-lastSumAt>120000))return;
- // берём не больше ~3 порций за раз, чтобы после сбоя запрос не разрастался
  const cap=Math.max(set.every*3,360);let upto=note.done,w=0;while(upto<note.segs.length&&w<cap){w+=words(note.segs[upto].x);upto++}
  const txt=note.segs.slice(note.done,upto).map(s=>s.x).join(' ');
- busy=true;const m=MODES[note.mode];status('Обновляю конспект…');
+ busy=true;const m=MODES[note.mode];if(!job)status('Обновляю конспект…');
  const ls=note.sections.at(-1);
  const ctx=`Разделы конспекта: ${note.sections.map(s=>s.title).join(' | ')||'(пока нет)'}\nПоследний раздел «${ls?.title||''}», его последние пункты:\n${(ls?.points||[]).slice(-6).map(p=>'- '+p).join('\n')||'(нет)'}\nУже записано: ${note.terms.map(t=>t.term).join(', ')||'(ничего)'}`;
  const prompt=`Ты ведёшь живой конспект ${m.name} на языке речи. Речь распознаётся автоматически, в ней бывают ошибки, повторы и слова-паразиты: исправляй по смыслу, ничего не выдумывай.\n\n${ctx}\n\nНОВЫЙ ФРАГМЕНТ РЕЧИ:\n"""${txt}"""\n\nВерни ТОЛЬКО JSON без пояснений:\n{"newSection": название нового раздела, если тема заметно сменилась или разделов ещё нет, иначе null,\n "points": [${m.points}; только из нового фрагмента, без повторов уже записанного; пустой массив, если в фрагменте нет содержания],\n "terms": [{"term":"...","def":"..."}] — ${m.terms}; только новые, иначе пустой массив}`;
  try{
-  const o=parseJson(await llm([{role:'user',content:prompt}],1200));
+  const o=parseJson(await llm([{role:'user',content:prompt}],1500));
   if(note===cur)commitEdit();
   if(o.newSection||!note.sections.length)note.sections.push({title:str(o.newSection||'Начало'),points:[]});
   const pts=(Array.isArray(o.points)?o.points:[]).map(str).filter(Boolean);note.sections.at(-1).points.push(...pts);
   for(const t of Array.isArray(o.terms)?o.terms:[])if(t&&t.term&&!note.terms.some(x=>x.term.toLowerCase()===str(t.term).toLowerCase()))note.terms.push({term:str(t.term),def:str(t.def)});
-  note.done=upto;lastSumAt=Date.now();save(note);if(note===cur)renderNb();status(recOn?'Слушаю…':'Конспект обновлён');backoff=0;
-  if(upto<note.segs.length&&note===cur&&!recOn)again=true}
+  note.done=upto;lastSumAt=Date.now();save(note);if(note===cur)renderNb();if(!job)status(recOn?'Слушаю…':'Конспект обновлён');backoff=0;
+  if(upto<note.segs.length&&note===cur&&!recOn&&!job)again=true}
  catch(e){status('Ошибка ИИ: '+e.message);backoff=Date.now()+30000;again=false}
  busy=false;if(again){again=false;setTimeout(()=>summarize(true),500)}}
-setInterval(()=>{if(recOn)summarize(false)},4000);
+setInterval(()=>{if(recOn||job)summarize(false)},4000);
 
 $('#bFinal').onclick=async()=>{
- const cur0=cur;{const cur=cur0;
- if(!cur.segs.length)return toast('Пока нечего конспектировать');
+ const note=cur;
+ if(!note.segs.length)return toast('Пока нечего конспектировать');
  const b=$('#bFinal');b.disabled=true;status('Пишу итоговый конспект…');
- const m=MODES[cur.mode];
- const shape=cur.mode==='story'?'## Пересказ (связный текст от третьего лица, абзацами)\n## Кто есть кто\n## Места и даты\n## Дословные фразы рассказчика':cur.mode==='lecture'?'## Тема и главная мысль\n## Основное содержание (подразделы ### по темам, списки)\n## Термины и определения\n## Что выучить к экзамену / вопросы для самопроверки':'## Кратко\n## Обсудили\n## Решения\n## Задачи (кто, что, когда)\n## Открытые вопросы';
- try{const t=await llm([{role:'user',content:`Составь аккуратный итоговый конспект ${m.name} по полной расшифровке ниже. Расшифровка автоматическая и с ошибками — исправляй по смыслу, не выдумывай. Пиши на языке речи, в Markdown: заголовки ##/###, списки «- », **жирный** для ключевого. Структура:\n${shape}\n\nЖИВЫЕ ЗАМЕТКИ:\n${cur.sections.map(s=>'## '+s.title+'\n'+s.points.map(p=>'- '+p).join('\n')).join('\n')}\n\nПОЛНАЯ РАСШИФРОВКА:\n"""${cur.segs.map(s=>s.x).join(' ')}"""`}],4000);
-  cur.final=t.trim();save(cur);if(cur0===window.curNote())tab('nb');status('Итоговый конспект готов');
-  if(!cur.title){try{const tt=await llm([{role:'user',content:'Придумай название из 2–6 слов для этого конспекта. Ответь только названием, без кавычек.\n\n'+cur.final.slice(0,1500)}],40);cur.title=tt.trim().replace(/^["«]|["»]$/g,'').slice(0,120);save(cur)}catch{}}}
+ const m=MODES[note.mode];
+ const shape=note.mode==='story'?'## Пересказ (связный текст от третьего лица, абзацами)\n## Кто есть кто\n## Места и даты\n## Дословные фразы рассказчика':note.mode==='lecture'?'## Тема и главная мысль\n## Основное содержание (подразделы ### по темам, списки)\n## Термины и определения\n## Что выучить к экзамену / вопросы для самопроверки':'## Кратко\n## Обсудили\n## Решения\n## Задачи (кто, что, когда)\n## Открытые вопросы';
+ try{const t=await llm([{role:'user',content:`Составь аккуратный итоговый конспект ${m.name} по полной расшифровке ниже. Расшифровка автоматическая и с ошибками — исправляй по смыслу, не выдумывай. Пиши на языке речи, в Markdown: заголовки ##/###, списки «- », **жирный** для ключевого. Структура:\n${shape}\n\nЖИВЫЕ ЗАМЕТКИ:\n${note.sections.map(s=>'## '+s.title+'\n'+s.points.map(p=>'- '+p).join('\n')).join('\n')}\n\nПОЛНАЯ РАСШИФРОВКА:\n"""${note.segs.map(s=>s.x).join(' ')}"""`}],6000);
+  note.final=t;save(note);if(note===cur){renderNb();tab('nb')}status('Итоговый конспект готов');
+  if(!note.title){try{const tt=await llm([{role:'user',content:'Придумай название из 2–6 слов для этого конспекта. Ответь только названием, без кавычек.\n\n'+note.final.slice(0,1500)}],40);note.title=tt.replace(/^["«]|["»]$/g,'').slice(0,120);save(note);if(note===cur)renderAll()}catch{}}}
  catch(e){status('Ошибка ИИ: '+e.message)}
- b.disabled=false;refreshIf(cur0)}};
+ b.disabled=false};
 
 /* ---------- распознавание речи ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let rec=null,recOn=false,lastFinal='',tickT=null,lastTick=0,wake=null,netFails=0;
-if(!SR)$('#warn').innerHTML='<p class="warn">Этот браузер не умеет распознавать речь. Откройте приложение в Chrome (Android, Windows, macOS) или Edge. Здесь можно вставить готовый текст вручную.</p>';
-function addSeg(x){x=x.trim();if(!x)return;const sg={t:cur.dur,x};cur.segs.push(sg);const tr=$('#tr'),part=$('#part');
- if(cur.segs.length===1||!part)renderTr();else{const stick=tr.scrollHeight-tr.scrollTop-tr.clientHeight<60;const p=document.createElement('p');p.innerHTML=`<time>${fmt(sg.t)}</time>`;p.append(sg.x);tr.insertBefore(p,part);if(stick)tr.scrollTop=tr.scrollHeight}
- saveSoon()}
 const isAndroid=/Android/i.test(navigator.userAgent);
+let rec=null,recOn=false,lastFinal='',tickT=null,lastTick=0,wake=null,netFails=0,job=null;
+if(!SR)$('#warn').innerHTML='<p class="warn">Этот браузер не умеет распознавать речь с микрофона. Откройте приложение в Chrome (Android, Windows, macOS) или Edge. Аудиофайлы и вставка текста работают и здесь.</p>';
+function addSeg(x,note=cur,t=note.dur){x=x.trim();if(!x)return;const sg={t,x};note.segs.push(sg);
+ if(note!==cur)return;const tr=$('#tr'),part=$('#part');
+ if(note.segs.length===1||!part)renderTr();else{const stick=tr.scrollHeight-tr.scrollTop-tr.clientHeight<60;const p=document.createElement('p');p.innerHTML=`<time>${fmt(sg.t)}</time>`;p.append(sg.x);tr.insertBefore(p,part);if(stick)tr.scrollTop=tr.scrollHeight}
+ saveSoon()}
 function mkRec(){
  const me=new SR();rec=me;me.lang=set.lang;me.continuous=true;me.interimResults=true;
  me.onstart=()=>{lastFinal='';status('Слушаю…')};
@@ -285,23 +335,151 @@ function mkRec(){
 }
 async function startRec(){
  if(!SR)return toast('В этом браузере нет распознавания речи');
+ if(job)return toast('Дождитесь окончания расшифровки файла');
  mkRec();recOn=true;try{rec.start()}catch{}
  $('#rec').classList.add('on');$('#rec').setAttribute('aria-pressed','true');$('#recL').textContent='Остановить';
  lastTick=Date.now();tickT=setInterval(()=>{const n=Date.now();cur.dur+=(n-lastTick)/1000;lastTick=n;$('#timer').textContent=fmt(cur.dur)},500);
  if(set.wake&&navigator.wakeLock)try{wake=await navigator.wakeLock.request('screen')}catch{}
- if(!set.conns.some(c=>c.key))toast('Ключ ИИ не задан: будет только расшифровка')}
+ if(!set.conns.some(usable))toast('Ключ ИИ не задан: будет только расшифровка')}
 function stopRec(){
  recOn=false;try{rec&&rec.stop()}catch{}clearInterval(tickT);
  $('#rec').classList.remove('on');$('#rec').setAttribute('aria-pressed','false');$('#recL').textContent='Продолжить запись';
  try{wake&&wake.release()}catch{}wake=null;status('Запись остановлена');save();const n=cur;setTimeout(()=>{if(n===cur)summarize(true)},800)}
 $('#rec').onclick=()=>recOn?stopRec():startRec();
-document.addEventListener('visibilitychange',async()=>{if(document.visibilityState!=='visible'||!recOn)return;try{rec.start()}catch{}if(set.wake&&navigator.wakeLock)try{wake=await navigator.wakeLock.request('screen')}catch{}});
-window.addEventListener('beforeunload',e=>{if(recOn){e.preventDefault();e.returnValue=''}});
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState!=='visible'||!(recOn||job))return;if(recOn)try{rec.start()}catch{}if(set.wake&&navigator.wakeLock)try{wake=await navigator.wakeLock.request('screen')}catch{}});
+window.addEventListener('beforeunload',e=>{if(recOn||job){e.preventDefault();e.returnValue=''}});
 
 $('#bAdd').onclick=()=>{const v=$('#man').value.trim();if(!v)return;
  const parts=v.length>1500?v.match(/[^.!?…]+[.!?…]*\s*/g)||[v]:[v];let buf='';
  for(const p of parts){buf+=p;if(buf.length>600){addSeg(buf);buf=''}}addSeg(buf);$('#man').value='';
- if(!recOn)summarize(true).then(()=>{if(pendingText())setTimeout(()=>summarize(true),500)})};
+ if(!recOn&&!job)summarize(true)};
+
+/* ---------- аудиофайлы ---------- */
+const RATE=16000,CHUNK=120;
+async function decodeAudio(file){
+ const buf=await file.arrayBuffer();
+ const Ctx=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+ let ab;try{ab=await new Ctx(1,RATE,RATE).decodeAudioData(buf)}catch{throw new Error('Браузер не смог прочитать этот файл. Откройте его в любом аудиоредакторе и сохраните как mp3 или wav.')}
+ const n=ab.length,out=new Float32Array(n),ch=ab.numberOfChannels;
+ for(let c=0;c<ch;c++){const d=ab.getChannelData(c);for(let i=0;i<n;i++)out[i]+=d[i]/ch}
+ return out}
+
+/* .aup3 — проект Audacity: база SQLite, в ней двоичный XML проекта и блоки сэмплов */
+let sqlP=null;
+const loadSql=()=>sqlP||(sqlP=new Promise((res,rej)=>{const V='https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/';const s=document.createElement('script');s.src=V+'sql-wasm.js';
+ s.onload=()=>window.initSqlJs({locateFile:f=>V+f}).then(res,e=>{sqlP=null;rej(e)});s.onerror=()=>{sqlP=null;rej(new Error('Не удалось загрузить модуль для .aup3 — нужен интернет'))};document.head.append(s)}));
+function parseAudacityDoc(bytes){
+ const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);let p=0,cs=1,ids=new Map;const stk=[];
+ const u16=()=>{const v=dv.getUint16(p,true);p+=2;return v},i32=()=>{const v=dv.getInt32(p,true);p+=4;return v};
+ const s=len=>{const b=bytes.subarray(p,p+len);p+=len;if(cs===2)return new TextDecoder('utf-16le').decode(b);if(cs===4){let r='';for(let i=0;i+3<b.length;i+=4)r+=String.fromCodePoint(b[i]|b[i+1]<<8|b[i+2]<<16|b[i+3]<<24);return r}return new TextDecoder().decode(b)};
+ const root={n:'#',a:{},c:[]};let node=root;const path=[];
+ const name=id=>{if(!ids.has(id))throw new Error('Не удалось разобрать проект Audacity');return ids.get(id)};
+ let id,l;
+ while(p<bytes.length){const t=bytes[p++];
+  switch(t){
+   case 0:cs=bytes[p++];break;
+   case 1:{const el={n:name(u16()),a:{},c:[]};node.c.push(el);path.push(node);node=el;break}
+   case 2:u16();node=path.pop()||root;break;
+   case 3:id=u16();l=i32();node.a[name(id)]=s(l);break;
+   case 4:case 6:id=u16();node.a[name(id)]=i32();break;
+   case 5:id=u16();node.a[name(id)]=bytes[p++];break;
+   case 7:id=u16();node.a[name(id)]=Number(dv.getBigInt64(p,true));p+=8;break;
+   case 8:id=u16();node.a[name(id)]=dv.getUint32(p,true);p+=4;break;
+   case 9:id=u16();node.a[name(id)]=dv.getFloat32(p,true);p+=8;break;
+   case 10:id=u16();node.a[name(id)]=dv.getFloat64(p,true);p+=12;break;
+   case 11:case 12:l=i32();p+=l;break;
+   case 13:stk.push(ids);ids=new Map;break;
+   case 14:ids=stk.pop()||new Map;break;
+   case 15:id=u16();l=u16();ids.set(id,s(l));break;
+   case 16:u16();l=i32();p+=l;break;
+   default:throw new Error('Неизвестный формат проекта Audacity')}}
+ return root}
+async function decodeAup3(file,onStep){
+ const SQL=await loadSql();onStep('Читаю проект Audacity…');
+ let db;try{db=new SQL.Database(new Uint8Array(await file.arrayBuffer()))}catch{throw new Error('Файл .aup3 слишком большой для браузера или повреждён. Экспортируйте его из Audacity в mp3.')}
+ try{
+  let row=null;for(const t of ['autosave','project']){try{const r=db.exec(`SELECT dict, doc FROM ${t} WHERE id=1`);const v=r[0]?.values[0];if(v&&v[1]&&v[1].length){row=v;break}}catch{}}
+  if(!row)throw new Error('В проекте Audacity нет сохранённых дорожек');
+  const d=row[0]||new Uint8Array(0),b=row[1],all=new Uint8Array(d.length+b.length);all.set(d);all.set(b,d.length);
+  const root=parseAudacityDoc(all);
+  const tracks=[];const walk=n=>{for(const c of n.c){if(c.n==='wavetrack')tracks.push(c);else if(c.n!=='waveclip')walk(c)}};walk(root);
+  const clips=[];for(const t of tracks){if(+t.a.channel===1)continue;const rate=+t.a.rate||44100;
+   for(const c of t.c)if(c.n==='waveclip'){const sq=c.c.find(x=>x.n==='sequence');if(sq)clips.push({rate,off:+c.a.offset||0,tl:+c.a.trimLeft||0,tr:+c.a.trimRight||0,blocks:sq.c.filter(x=>x.n==='waveblock'),num:+sq.a.numsamples||0})}}
+  if(!clips.length)throw new Error('В проекте Audacity нет аудиодорожек');
+  clips.sort((a,b)=>a.off-b.off);
+  const st=db.prepare('SELECT sampleformat, samples FROM sampleblocks WHERE blockid=?');
+  const parts=[];let total=0;
+  for(const [ci,cl] of clips.entries()){
+   onStep(`Собираю звук из проекта Audacity: клип ${ci+1} из ${clips.length}`);await sleep(0);
+   const ratio=cl.rate/RATE,from=Math.round(cl.tl*cl.rate),to=Math.max(from,(cl.num||Infinity)-Math.round(cl.tr*cl.rate));
+   const out=[];let acc=0,cnt=0,next=ratio,k=0;
+   const push=v=>{if(k>=from&&k<to){acc+=v;cnt++;if(k-from+1>=next){out.push(acc/cnt);acc=0;cnt=0;next+=ratio}}k++};
+   for(const bl of cl.blocks){const bid=+bl.a.blockid;
+    if(bid<=0){const len=+bl.a.length||-bid;for(let i=0;i<len;i++)push(0);continue}
+    st.bind([bid]);if(!st.step()){st.reset();continue}const [fv,raw]=st.get();st.reset();if(!raw)continue;
+    const v=new DataView(raw.buffer,raw.byteOffset,raw.byteLength);
+    if(fv===0x00020001)for(let i=0;i+1<raw.length;i+=2)push(v.getInt16(i,true)/32768);
+    else if(fv===0x00040001)for(let i=0;i+3<raw.length;i+=4)push(v.getInt32(i,true)/8388608);
+    else for(let i=0;i+3<raw.length;i+=4)push(v.getFloat32(i,true));
+    if(k>to)break}
+   const f=Float32Array.from(out),at=Math.max(0,Math.round((cl.off+cl.tl)*RATE));parts.push([at,f]);total=Math.max(total,at+f.length)}
+  st.free();
+  /* все клипы на общую шкалу времени, наложения смешиваются, пустоты в начале убираем */
+  const lead=Math.min(...parts.map(x=>x[0]));const pcm=new Float32Array(total-lead);
+  for(const [at,f] of parts){const o=at-lead;for(let i=0;i<f.length;i++)pcm[o+i]+=f[i]}return pcm}
+ finally{db.close()}}
+
+function wavB64(pcm){
+ const n=pcm.length,b=new ArrayBuffer(44+n*2),v=new DataView(b);const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+ w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,RATE,true);v.setUint32(28,RATE*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+ for(let i=0;i<n;i++){const s=Math.max(-1,Math.min(1,pcm[i]));v.setInt16(44+i*2,s<0?s*32768:s*32767,true)}
+ return new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(',')[1]);fr.readAsDataURL(new Blob([b]))})}
+/* режем на куски по ~2 минуты, стараясь резать в паузе */
+function cuts(pcm){
+ const res=[];let s=0;const L=CHUNK*RATE,W=RATE/20;
+ while(s<pcm.length){const e=s+L;if(e>=pcm.length-RATE*15){res.push([s,pcm.length]);break}
+  let best=e,bv=Infinity;for(let x=e-10*RATE;x<e;x+=W){let q=0;for(let i=x;i<x+W;i++)q+=pcm[i]*pcm[i];if(q<bv){bv=q;best=x+W/2}}
+  res.push([s,best|0]);s=best|0}
+ return res}
+const LANGS={'ru-RU':'русский','uk-UA':'украинский','be-BY':'белорусский','en-US':'английский','de-DE':'немецкий'};
+const setJob=(t,v)=>{$('#job').hidden=!t;$('#jobT').textContent=t||'';if(v!=null)$('#jobP').value=v};
+async function transcribeFile(file){
+ if(recOn)return toast('Сначала остановите запись с микрофона');
+ if(job)return toast('Уже идёт расшифровка другого файла');
+ if(!set.conns.some(audioOk))return toast('Для расшифровки файлов добавьте в настройках ключ Google Gemini или OpenRouter и нажмите «Подобрать автоматически»');
+ const ext=(file.name.split('.').pop()||'').toLowerCase(),base=file.name.replace(/\.[^.]+$/,'');
+ if(cur.segs.length){await save();loadNote({...blank(),mode:cur.mode,title:base})}
+ else if(!cur.title){cur.title=base;renderAll()}
+ const note=cur,ctl=new AbortController();job=ctl;$('#bFile').disabled=true;
+ if(set.wake&&navigator.wakeLock)try{wake=await navigator.wakeLock.request('screen')}catch{}
+ const stop=()=>{if(ctl.signal.aborted)throw new DOMException('','AbortError')};
+ try{
+  setJob('Читаю файл «'+file.name+'»…',0);await sleep(30);
+  const pcm=ext==='aup3'?await decodeAup3(file,t=>setJob(t)):await decodeAudio(file);stop();
+  const dur=pcm.length/RATE;if(dur<1)throw new Error('В файле нет звука');
+  const parts=cuts(pcm);
+  const prompt=`Дословно расшифруй речь на этой аудиозаписи (основной язык: ${LANGS[set.lang]||'русский'}). Пиши только сам текст речи, с пунктуацией, разбивая на абзацы по смыслу. Без пояснений, таймкодов, пометок о шуме и имён говорящих. Если речи нет — ответь пустой строкой.`;
+  for(const [i,[a,b]] of parts.entries()){
+   setJob(`Расшифровка «${file.name}»: фрагмент ${i+1} из ${parts.length} (${fmt(a/RATE)} из ${fmt(dur)})`,i/parts.length);
+   let txt='',tries=0;
+   while(true){try{txt=await llmAudio(await wavB64(pcm.subarray(a,b)),prompt,ctl.signal);break}
+    catch(e){if(e.name==='AbortError')throw e;if(++tries>=3)throw e;setJob(`Повтор фрагмента ${i+1} через 20 с: ${e.message}`);await sleep(20000);stop()}}
+   const paras=txt.replace(/```\w*/g,'').split(/\n+/).map(x=>x.trim()).filter(Boolean);
+   const totalLen=paras.reduce((s,x)=>s+x.length,0)||1;let acc=0;
+   for(const p of paras){addSeg(p,note,a/RATE+(b-a)/RATE*acc/totalLen);acc+=p.length}
+   note.dur=Math.max(note.dur,b/RATE);if(note===cur)$('#timer').textContent=fmt(note.dur);save(note);
+   if(note===cur)summarize(false)}
+  setJob('');status('Файл расшифрован');if(note===cur)setTimeout(()=>summarize(true),300)}
+ catch(e){setJob('');status(e.name==='AbortError'?'Расшифровка остановлена':'Ошибка: '+e.message);if(e.name!=='AbortError')toast(e.message)}
+ finally{job=null;$('#bFile').disabled=false;try{wake&&wake.release()}catch{}wake=null;save(note)}}
+$('#bFile').onclick=()=>$('#fAudio').click();
+$('#fAudio').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)transcribeFile(f)};
+$('#jobX').onclick=()=>{if(job)job.abort()};
+let dragN=0;
+addEventListener('dragenter',e=>{if(e.dataTransfer?.types?.includes('Files')){dragN++;document.body.classList.add('drag')}});
+addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;document.body.classList.remove('drag')}});
+addEventListener('dragover',e=>{if(e.dataTransfer?.types?.includes('Files'))e.preventDefault()});
+addEventListener('drop',e=>{dragN=0;document.body.classList.remove('drag');const f=e.dataTransfer?.files?.[0];if(!f)return;e.preventDefault();if(document.querySelector('dialog[open]'))return;transcribeFile(f)});
 
 /* ---------- экспорт ---------- */
 const toMd=()=>{const m=cur.mode;let s=`# ${cur.title||'Конспект'}\n\n_${new Date(cur.created).toLocaleString('ru-RU')} · ${fmt(cur.dur)}_\n\n`;
@@ -316,43 +494,98 @@ $('#bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(toMd());to
 
 /* ---------- записи ---------- */
 const loadNote=n=>{if(recOn)stopRec();clearTimeout(saveT);cur=norm(n);renderAll();localStorage.setItem('k_last',cur.id)};
-const refreshIf=n=>{if(n===cur)renderAll()};window.curNote=()=>cur;
 const renderList=async()=>{const a=(await store.all()).sort((x,y)=>y.updated-x.updated);
  $('#list').innerHTML=a.map(n=>`<button class="item" data-id="${esc(n.id)}"${n.id===cur.id?' aria-current="true" style="border-color:var(--blue)"':''}>${esc(n.title||'Без названия')}<small>${new Date(n.created).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})} · ${fmt(n.dur||0)} · ${{lecture:'лекция',story:'история',meeting:'разговор'}[n.mode]||''}</small></button>`).join('')||'<p class="note">Пока нет записей.</p>';
- $('#list').querySelectorAll('.item').forEach(b=>b.onclick=()=>{const n=a.find(x=>x.id===b.dataset.id);if(n)loadNote(n);$('#dNotes').close()})};
+ $('#list').querySelectorAll('.item').forEach(b=>b.onclick=()=>{if(job)return toast('Дождитесь окончания расшифровки файла');const n=a.find(x=>x.id===b.dataset.id);if(n)loadNote(n);$('#dNotes').close()})};
 $('#bNotes').onclick=async()=>{await save();await renderList();$('#dNotes').showModal()};
 $('#cNotes').onclick=()=>$('#dNotes').close();
-$('#bNew').onclick=async()=>{await save();const m=cur.mode;loadNote({...blank(),mode:m});$('#dNotes').close()};
-$('#bDel').onclick=async()=>{if(!await ask(`Удалить запись «${cur.title||'Без названия'}» насовсем? Отменить будет нельзя.`))return;if(recOn)stopRec();clearTimeout(saveT);await new Promise(r=>setTimeout(r,50));await store.del(cur.id);const a=(await store.all()).sort((x,y)=>y.updated-x.updated);loadNote(a[0]||blank());renderList()};
+$('#bNew').onclick=async()=>{if(job)return toast('Дождитесь окончания расшифровки файла');await save();const m=cur.mode;loadNote({...blank(),mode:m});$('#dNotes').close()};
+$('#bDel').onclick=async()=>{if(job)return toast('Сначала отмените расшифровку файла');if(!await ask(`Удалить запись «${cur.title||'Без названия'}» насовсем? Отменить будет нельзя.`))return;if(recOn)stopRec();clearTimeout(saveT);await sleep(50);await store.del(cur.id);const a=(await store.all()).sort((x,y)=>y.updated-x.updated);loadNote(a[0]||blank());renderList()};
 $('#bExp').onclick=async()=>dl('konspekt-backup-'+new Date().toLocaleDateString('ru-RU')+'.json',JSON.stringify(await store.all()),'application/json');
-$('#fImp').onchange=async e=>{try{const a=JSON.parse(await e.target.files[0].text());let k=0;if(!Array.isArray(a))throw 0;for(const n of a)if(n&&n.id&&Array.isArray(n.segs)&&String(n.id)!==cur.id){await store.put(norm(n));k++}toast('Восстановлено записей: '+k);renderList()}catch{toast('Файл не похож на резервную копию')}e.target.value=''};
+$('#fImp').onchange=async e=>{try{const a=JSON.parse(await e.target.files[0].text());if(!Array.isArray(a))throw 0;let k=0;for(const n of a)if(n&&n.id&&Array.isArray(n.segs)&&String(n.id)!==cur.id){await store.put(norm(n));k++}toast('Восстановлено записей: '+k);renderList()}catch{toast('Файл не похож на резервную копию')}e.target.value=''};
 
 /* ---------- окно настроек ---------- */
-const connHtml=(c,i)=>`<div class="conn" data-i="${i}">
- <label>Сервис<select data-f="preset">${Object.entries(PRESETS).map(([k,p])=>`<option value="${k}"${c.preset===k?' selected':''}>${p.name}</option>`).join('')}</select></label>
- <label>Подпись<input data-f="label" value="${esc(c.label)}" placeholder="например, OpenRouter #1"></label>
- <label class="full">Ключ API<input data-f="key" type="password" autocomplete="off" value="${esc(c.key)}"></label>
- <label>Модель<input data-f="model" list="ml${i}" value="${esc(c.model)}"><datalist id="ml${i}"></datalist></label>
- <label>Адрес API<input data-f="base" value="${esc(c.base)}"></label>
- <div class="row full"><button type="button" data-a="models">Список моделей</button><button type="button" data-a="test">Проверить</button><button type="button" data-a="up">Выше</button><button type="button" data-a="rm" style="color:var(--red)">Убрать</button><span class="note" data-f="msg"></span></div></div>`;
 let draft=[];
-const readDraft=()=>document.querySelectorAll('.conn').forEach(el=>{const c=draft[+el.dataset.i];el.querySelectorAll('[data-f]').forEach(f=>{if(f.tagName!=='SPAN')c[f.dataset.f]=f.value.trim()})});
-const renderConns=()=>{$('#conns').innerHTML=draft.map(connHtml).join('')||'<p class="note">Нет подключений.</p>'};
-$('#conns').addEventListener('change',e=>{if(e.target.dataset.f==='preset'){readDraft();const el=e.target.closest('.conn'),c=draft[+el.dataset.i],p=PRESETS[c.preset];c.base=p.base;c.model=p.model;renderConns()}});
-$('#conns').addEventListener('click',async e=>{const a=e.target.dataset.a;if(!a)return;readDraft();const el=e.target.closest('.conn'),i=+el.dataset.i,c=draft[i],msg=el.querySelector('[data-f=msg]');
+const picker=(c,i,f,label)=>`<div class="field"><span class="lbl">${label}</span><div class="mp" data-i="${i}" data-pf="${f}"><button type="button" class="mpb" aria-haspopup="listbox"><span>${esc(c[f])||'не выбрана'}</span></button><input type="hidden" data-f="${f}" value="${esc(c[f])}"></div></div>`;
+const connHtml=(c,i)=>{const p=PRESETS[c.preset]||PRESETS.custom;return`<div class="conn" data-i="${i}">
+ <div class="head full">Ключ ${i+1}<span class="badge" data-f2="badge">${c.key||c.preset==='custom'?esc(p.name):'вставьте ключ'}</span></div>
+ <label class="full">Ключ API<input data-f="key" type="password" autocomplete="off" spellcheck="false" value="${esc(c.key)}" placeholder="sk-or-…, nvapi-… или AIza…"></label>
+ ${picker(c,i,'model','Модель для конспекта')}
+ ${p.audio?picker(c,i,'amodel','Модель для аудиофайлов'):'<div class="field"><span class="lbl">Аудиофайлы</span><span class="note">NVIDIA не расшифровывает аудио — для файлов нужен ключ Google или OpenRouter.</span></div>'}
+ <div class="row full"><button type="button" data-a="auto">Подобрать автоматически</button><button type="button" data-a="test">Проверить</button><button type="button" data-a="up">Выше</button><button type="button" data-a="rm" style="color:var(--red)">Убрать</button></div>
+ <span class="note full" data-f2="msg" role="status">${esc(c._msg||'')}</span>
+ <details class="more full"><summary>Дополнительно</summary><div class="in">
+  <label>Сервис<select data-f="preset">${Object.entries(PRESETS).map(([k,q])=>`<option value="${k}"${c.preset===k?' selected':''}>${q.name}</option>`).join('')}</select></label>
+  <label>Подпись<input data-f="label" value="${esc(c.label)}" placeholder="например, OpenRouter 1"></label>
+  <label class="full">Адрес API<input data-f="base" value="${esc(c.base)}"></label></div></details></div>`};
+const readDraft=()=>document.querySelectorAll('.conn').forEach(el=>{const c=draft[+el.dataset.i];if(!c)return;el.querySelectorAll('[data-f]').forEach(f=>{c[f.dataset.f]=f.value.trim()})});
+const renderConns=()=>{$('#conns').innerHTML=draft.map(connHtml).join('')||'<p class="note">Нет ключей.</p>'};
+const connMsg=(i,t)=>{const c=draft[i];if(c)c._msg=t;const el=document.querySelector(`.conn[data-i="${i}"] [data-f2=msg]`);if(el)el.textContent=t};
+const setPreset=(c,k)=>{c.preset=k;c.base=PRESETS[k].base;c.model='';c.amodel='';c.models=null;c.audioIds=null};
+async function loadModels(c){
+ const r=await fetch(c.base.replace(/\/$/,'')+'/models',{headers:c.key?{Authorization:'Bearer '+c.key}:{}});
+ if(!r.ok)throw new Error(r.status===401||r.status===403?'ключ не подошёл':'ошибка '+r.status);
+ const j=await r.json();const data=Array.isArray(j.data)?j.data:Array.isArray(j.models)?j.models:[];
+ c.models=[...new Set(data.map(m=>str(m.id||m.name).replace(/^models\//,'')).filter(Boolean))].sort();
+ const au=data.filter(m=>(m.architecture?.input_modalities||[]).includes('audio')).map(m=>str(m.id));c.audioIds=au.length?au:null;
+ return c.models}
+async function autoPick(i){
+ const c=draft[i];if(!c)return;
+ try{
+  connMsg(i,'Загружаю список моделей…');await loadModels(c);if(draft[i]!==c)return;
+  const cands=rank(c.preset,c.models,false,c.audioIds).slice(0,8);let ok='';
+  for(const m of cands){connMsg(i,'Проверяю '+m+'…');try{await callOne(c,m,[{role:'user',content:'Ответь одним словом: работает'}],40);ok=m;break}catch(e){if(/ключ не подошёл/.test(e.message)){connMsg(i,e.message);return}}}
+  if(draft[i]!==c)return;readDraft();
+  if(ok)c.model=ok;
+  if(PRESETS[c.preset]?.audio&&!isLocal(c.base))c.amodel=rank(c.preset,c.models,true,c.audioIds)[0]||c.amodel;
+  renderConns();connMsg(i,ok?`Готово: ${ok}${c.amodel?', для аудио — '+c.amodel:''}. Всего моделей: ${c.models.length}.`:'Ни одна из подходящих моделей не ответила — выберите модель вручную и нажмите «Проверить».')}
+ catch(e){connMsg(i,'Не удалось получить список моделей: '+e.message)}}
+function openPicker(mp){
+ document.querySelectorAll('.mpp').forEach(x=>x.remove());
+ const i=+mp.dataset.i,f=mp.dataset.pf,c=draft[i];
+ const box=document.createElement('div');box.className='mpp';box.innerHTML='<input type="search" placeholder="Поиск по названию" aria-label="Поиск модели"><div class="mpl" role="listbox"></div>';mp.append(box);
+ const inp=box.querySelector('input'),list=box.querySelector('.mpl');
+ const draw=()=>{const q=inp.value.trim().toLowerCase();
+  if(!c.models){list.innerHTML='<div class="mpe">Загружаю список…</div>';return}
+  const r=rank(c.preset,c.models,f==='amodel',c.audioIds).slice(0,3);
+  const pool=f==='amodel'&&c.audioIds?c.audioIds:c.models;
+  const items=[...r,...pool.filter(x=>!r.includes(x))].filter(x=>!q||x.toLowerCase().includes(q));
+  list.innerHTML=items.slice(0,500).map(x=>`<button type="button" class="mpi" role="option" data-v="${esc(x)}" aria-selected="${x===c[f]}"><span>${esc(x)}</span>${r.includes(x)?'<small>рекомендуем</small>':''}</button>`).join('')||`<div class="mpe">Ничего не найдено. Нажмите Enter, чтобы использовать «${esc(inp.value)}» как есть.</div>`};
+ const choose=v=>{c[f]=v;mp.querySelector('input[data-f]').value=v;mp.querySelector('.mpb span').textContent=v||'не выбрана';box.remove();mp.querySelector('.mpb').focus()};
+ inp.oninput=draw;
+ inp.onkeydown=e=>{const its=list.querySelectorAll('.mpi');
+  if(e.key==='Enter'){e.preventDefault();const q=inp.value.trim();choose(its.length&&(!q||its.length===1)?its[0].dataset.v:q||c[f])}
+  else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();box.remove();mp.querySelector('.mpb').focus()}
+  else if(e.key==='ArrowDown'){e.preventDefault();its[0]?.focus()}};
+ list.onclick=e=>{const b=e.target.closest('.mpi');if(b)choose(b.dataset.v)};
+ list.onkeydown=e=>{const b=e.target.closest('.mpi');if(!b)return;if(e.key==='ArrowDown'){e.preventDefault();b.nextElementSibling?.focus()}else if(e.key==='ArrowUp'){e.preventDefault();(b.previousElementSibling||inp).focus()}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();box.remove();mp.querySelector('.mpb').focus()}};
+ draw();inp.focus();
+ if(!c.models){if(!c.key&&!isLocal(c.base)){list.innerHTML='<div class="mpe">Сначала вставьте ключ.</div>';return}
+  loadModels(c).then(draw).catch(e=>{list.innerHTML=`<div class="mpe">Не удалось получить список: ${esc(e.message)}. Можно ввести название модели вручную и нажать Enter.</div>`})}}
+$('#conns').addEventListener('click',async e=>{
+ const mpb=e.target.closest('.mpb');if(mpb){readDraft();const mp=mpb.closest('.mp');if(mp.querySelector('.mpp'))mp.querySelector('.mpp').remove();else openPicker(mp);return}
+ const a=e.target.dataset.a;if(!a)return;readDraft();const el=e.target.closest('.conn'),i=+el.dataset.i,c=draft[i];
  if(a==='rm'){draft.splice(i,1);return renderConns()}
  if(a==='up'){if(i>0)[draft[i-1],draft[i]]=[draft[i],draft[i-1]];return renderConns()}
- if(a==='models'){msg.textContent='Загружаю…';try{const r=await fetch(c.base.replace(/\/$/,'')+'/models',{headers:c.key?{Authorization:'Bearer '+c.key}:{}});const j=await r.json();const ids=(j.data||[]).map(m=>m.id).sort();
-  el.querySelector('datalist').innerHTML=ids.map(x=>`<option value="${esc(x)}">`).join('');msg.textContent=`Моделей: ${ids.length}. Начните вводить название в поле «Модель».`}catch{msg.textContent='Не удалось получить список'}}
- if(a==='test'){msg.textContent='Проверяю…';const keep=set.conns;set.conns=[c];try{const t=await llm([{role:'user',content:'Ответь одним словом: работает'}],20);msg.textContent='Работает: '+t.trim().slice(0,40)}catch(err){msg.textContent=err.message.slice(0,200)}set.conns=keep}});
+ if(a==='auto'){if(!c.key&&!isLocal(c.base))return connMsg(i,'Сначала вставьте ключ');return autoPick(i)}
+ if(a==='test'){if(!c.model)return connMsg(i,'Модель не выбрана — нажмите «Подобрать автоматически»');connMsg(i,'Проверяю…');try{const t=await callOne(c,c.model,[{role:'user',content:'Ответь одним словом: работает'}],40);connMsg(i,'Работает: '+t.slice(0,40))}catch(err){connMsg(i,err.message.slice(0,220))}}});
+$('#conns').addEventListener('change',e=>{const f=e.target.dataset.f,el=e.target.closest('.conn');if(!el||!f)return;const i=+el.dataset.i;readDraft();const c=draft[i];
+ if(f==='preset'){setPreset(c,c.preset);renderConns()}
+ if(f==='base'){c.models=null}
+ if(f==='key'){const k=detect(c.key);if(k&&(k!==c.preset||!c.model)){setPreset(c,k);renderConns();autoPick(i)}else if(!k&&c.key&&!isLocal(c.base))connMsg(i,'Сервис не определился по ключу — выберите его в «Дополнительно» и нажмите «Подобрать автоматически»')}});
+$('#conns').addEventListener('input',e=>{if(e.target.dataset.f!=='key')return;const k=detect(e.target.value.trim());const b=e.target.closest('.conn').querySelector('[data-f2=badge]');if(b)b.textContent=k?PRESETS[k].name:'вставьте ключ'});
+document.addEventListener('click',e=>{if(!e.target.closest('.mp'))document.querySelectorAll('.mpp').forEach(x=>x.remove())});
+$('#addConn').onclick=()=>{readDraft();draft.push({preset:'google',label:'',key:'',model:'',amodel:'',base:PRESETS.google.base});renderConns();document.querySelector(`.conn[data-i="${draft.length-1}"] [data-f=key]`)?.focus()};
+$('#bSet').onclick=()=>{draft=structuredClone(set.conns).map(c=>({...c,preset:PRESETS[c.preset]?c.preset:'custom',_msg:''}));if(!draft.length)$('#addConn').onclick();else renderConns();$('#sLang').value=set.lang;$('#sEvery').value=set.every;$('#sWake').checked=set.wake;$('#dSet').showModal()};
 $('#cancelSet').onclick=()=>$('#dSet').close();
-$('#addConn').onclick=()=>{readDraft();const p=PRESETS.openrouter;draft.push({preset:'openrouter',label:'',key:'',model:p.model,base:p.base});renderConns()};
-$('#bSet').onclick=()=>{draft=structuredClone(set.conns);if(!draft.length)$('#addConn').onclick();renderConns();$('#sLang').value=set.lang;$('#sEvery').value=set.every;$('#sWake').checked=set.wake;$('#dSet').showModal()};
-$('#saveSet').onclick=()=>{readDraft();set.conns=draft.filter(c=>c.key||/localhost|127\.0\.0\.1/.test(c.base));set.lang=$('#sLang').value;set.every=Math.max(40,+$('#sEvery').value||120);set.wake=$('#sWake').checked;saveSet();renderAll();toast('Настройки сохранены')};
+$('#saveSet').onclick=()=>{readDraft();set.conns=draft.filter(c=>c.key||isLocal(c.base)).map(({_msg,models,audioIds,...c})=>c);set.lang=$('#sLang').value;set.every=Math.max(40,+$('#sEvery').value||120);set.wake=$('#sWake').checked;saveSet();renderAll();
+ const miss=set.conns.filter(c=>!c.model).length;toast(miss?'Сохранено. У части ключей не выбрана модель — нажмите «Подобрать автоматически»':'Настройки сохранены')};
+$('#fSet').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')e.preventDefault()});
 
 /* ---------- старт ---------- */
 (async()=>{await openDb();const last=localStorage.getItem('k_last');const a=await store.all();const n=a.find(x=>x.id===last);if(n)cur=norm(n);renderAll();
- if(!set.conns.length)status('Начните с «Настройки»: добавьте ключ ИИ')})();
+ if(!set.conns.length)status('Начните с «Настройки»: вставьте ключ ИИ');
+ else if(set.conns.some(c=>(c.key||isLocal(c.base))&&!c.model))status('В настройках есть ключ без модели — нажмите «Подобрать автоматически»')})();
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
